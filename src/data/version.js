@@ -1,0 +1,54 @@
+// Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
+// Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
+
+export const APP_VERSION = "1.3.1";
+
+export const CHANGELOG = [
+  {
+    version: "1.3.1",
+    date: "2026-07-08",
+    notes: [
+      "🐛 Cờ quốc gia giờ hiển thị đúng trên mọi hệ điều hành (kể cả Windows): chuyển từ emoji sang SVG tự vẽ, vì Windows không có glyph cho emoji cờ",
+      "Thiết kế lại trang Hồ sơ: avatar lớn bên trái, thông tin cá nhân xếp lần lượt bên phải",
+      "Tách phần Đổi mật khẩu ra khỏi trang Hồ sơ, chuyển sang tab Cài đặt mới (kiểu Facebook) gồm: Quyền riêng tư & Chính sách, Thông tin hiển thị công khai, Bảo mật tài khoản (đổi mật khẩu + xoá tài khoản)",
+    ],
+  },
+  {
+    version: "1.3.0",
+    date: "2026-07-07",
+    notes: [
+      "🐛 Sửa lỗi không đăng nhập được tài khoản admin: hệ thống giờ tự khôi phục 2 tài khoản demo dù dữ liệu trình duyệt cũ ra sao, kèm nút 'Đặt lại dữ liệu demo' ở trang đăng nhập để tự xử lý khi cần",
+      "Hồ sơ cá nhân mở rộng: thêm SĐT, ngày sinh, giới tính, tiểu sử, và chức năng đổi mật khẩu",
+      "Hệ thống đánh giá sao + bình luận: khách hàng đánh giá sách sau khi đơn hàng được giao (từ tab Đơn hàng), hiển thị đầy đủ trên trang chi tiết sách",
+      "Đa ngôn ngữ: bổ sung Trung, Nhật, Thái, Pháp, Đức (tổng 7 ngôn ngữ), chuyển sang dropdown chọn ngôn ngữ có cờ quốc gia thay vì nút bật/tắt",
+      "Admin Dashboard: thêm biểu đồ trực quan (doanh thu 14 ngày, tỉ lệ trạng thái đơn hàng, top 5 sách bán chạy) bằng Recharts",
+      "Tối ưu hiệu năng: khu vực quản trị (biểu đồ) giờ tải lười (lazy-load), không làm chậm trang khách hàng",
+      "Sửa lỗi CSS ẩn (bảng quản trị bị vỡ do thiếu thuộc tính) phát hiện trong quá trình rà soát",
+    ],
+  },
+  {
+    version: "1.2.0",
+    date: "2026-07-06",
+    notes: [
+      "Trang tài khoản đầy đủ: avatar, chỉnh sửa hồ sơ, sách yêu thích (wishlist), sổ địa chỉ giao hàng",
+      "Checkout hỗ trợ chọn địa chỉ đã lưu hoặc nhập mới + lưu lại cho lần sau",
+      "AI mascot Zeno 🐼 nổi góc phải: chat hỏi-đáp, gợi ý sách, tra cứu tình trạng đơn hàng, hướng dẫn mua hàng/vận chuyển/thanh toán/đổi trả",
+      "Đọc trực tuyến (bản demo): 2 đầu sách có sẵn chương mẫu + trang đọc có mục lục, điều hướng chương",
+      "Admin: trang quản lý chương riêng cho từng sách (thêm/sửa/xoá), lưu ý dữ liệu chỉ lưu trên trình duyệt hiện tại",
+    ],
+  },
+  {
+    version: "1.1.0",
+    date: "2026-07-05",
+    notes: [
+      "Sửa lỗi ảnh bìa sách bị crop mất nội dung — chuyển sang chế độ letterbox (hiện đầy đủ ảnh + nền mờ)",
+      "Làm nổi bật mục đang chọn trên thanh điều hướng (active nav)",
+      "Thêm số phiên bản ở footer để theo dõi các đợt cập nhật",
+    ],
+  },
+  {
+    version: "1.0.0",
+    date: "2026-07-04",
+    notes: ["Ra mắt phiên bản đầu tiên: cửa hàng, giỏ hàng, thanh toán, trợ lý AI, trang quản trị"],
+  },
+];

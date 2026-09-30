@@ -1,0 +1,81 @@
+import { Link } from "react-router-dom";
+import { useLang } from "../context/LangContext";
+import { useBooks } from "../context/BooksContext";
+import { CATEGORIES } from "../data/books";
+import BookCard from "../components/BookCard";
+
+export default function Home({ onOpenAI }) {
+  const { t } = useLang();
+  const { books } = useBooks();
+
+  const featured = [...books].sort((a, b) => b.rating - a.rating).slice(0, 4);
+  const newArrivals = [...books].sort((a, b) => b.publishYear - a.publishYear).slice(0, 4);
+  const bestSellers = [...books]
+    .sort((a, b) => (b.oldPrice - b.price) / b.oldPrice - (a.oldPrice - a.price) / a.oldPrice)
+    .slice(0, 4);
+
+  return (
+    <div className="home-page">
+      <section className="hero">
+        <div className="container hero-inner">
+          <div className="hero-text">
+            <span className="eyebrow">Zenith Books</span>
+            <h1>{t("hero_title")}</h1>
+            <p>{t("hero_subtitle")}</p>
+            <div className="hero-actions">
+              <Link to="/shop" className="btn btn-primary">
+                {t("hero_cta")}
+              </Link>
+              <button className="btn btn-ghost" onClick={onOpenAI}>
+                ✦ {t("hero_cta_ai")}
+              </button>
+            </div>
+          </div>
+          <div className="hero-visual" aria-hidden="true">
+            <div className="hero-stack">
+              {featured.slice(0, 3).map((b, i) => (
+                <img key={b.id} src={b.cover} alt="" className={`stack-item stack-${i}`} />
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="container section">
+        <div className="section-head">
+          <h2>{t("browse_category")}</h2>
+        </div>
+        <div className="category-grid">
+          {CATEGORIES.map((cat) => (
+            <Link key={cat} to={`/shop?category=${encodeURIComponent(cat)}`} className="category-chip">
+              {cat}
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      <BookRow title={t("featured")} books={featured} />
+      <BookRow title={t("new_arrivals")} books={newArrivals} />
+      <BookRow title={t("best_sellers")} books={bestSellers} />
+    </div>
+  );
+}
+
+function BookRow({ title, books }) {
+  const { t } = useLang();
+  return (
+    <section className="container section">
+      <div className="section-head">
+        <h2>{title}</h2>
+        <Link to="/shop" className="link-more">
+          {t("view_all")} →
+        </Link>
+      </div>
+      <div className="book-grid">
+        {books.map((b) => (
+          <BookCard key={b.id} book={b} />
+        ))}
+      </div>
+    </section>
+  );
+}
