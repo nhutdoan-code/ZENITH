@@ -11,6 +11,8 @@ import { WishlistProvider } from "./context/WishlistContext";
 import { ReviewsProvider } from "./context/ReviewsContext";
 import { VouchersProvider } from "./context/VouchersContext";
 import { FlashSaleProvider } from "./context/FlashSaleContext";
+import { PointsProvider } from "./context/PointsContext";
+import { StoriesProvider } from "./context/StoriesContext";
 import { ToastProvider } from "./context/ToastContext";
 
 import Header from "./components/Header";
@@ -24,6 +26,10 @@ import { useLang } from "./context/LangContext";
 import Home from "./pages/Home";
 import Shop from "./pages/Shop";
 import Rankings from "./pages/Rankings";
+import Stories from "./pages/Stories";
+import StoryDetail from "./pages/StoryDetail";
+import StoryReader from "./pages/StoryReader";
+import AuthorDashboard from "./pages/AuthorDashboard";
 import BookDetail from "./pages/BookDetail";
 import BookReader from "./pages/BookReader";
 import Cart from "./pages/Cart";
@@ -43,6 +49,7 @@ const ManageUsers = lazy(() => import("./pages/admin/ManageUsers"));
 const ManageChapters = lazy(() => import("./pages/admin/ManageChapters"));
 const ManageVouchers = lazy(() => import("./pages/admin/ManageVouchers"));
 const ManageFlashSale = lazy(() => import("./pages/admin/ManageFlashSale"));
+const ManageModeration = lazy(() => import("./pages/admin/ManageModeration"));
 
 function Shell() {
   const [aiOpen, setAiOpen] = useState(false);
@@ -59,6 +66,10 @@ function Shell() {
           <Route path="/" element={<Home onOpenAI={() => setAiOpen(true)} />} />
           <Route path="/shop" element={<Shop />} />
           <Route path="/rankings" element={<Rankings />} />
+          <Route path="/stories" element={<Stories />} />
+          <Route path="/stories/:id" element={<StoryDetail />} />
+          <Route path="/stories/:id/chapter/:cid" element={<StoryReader />} />
+          <Route path="/author" element={<RequireAuth><AuthorDashboard /></RequireAuth>} />
           <Route path="/book/:id" element={<BookDetail />} />
           <Route path="/book/:id/read" element={<BookReader />} />
           <Route path="/cart" element={<Cart />} />
@@ -91,6 +102,7 @@ function Shell() {
             <Route path="users" element={<ManageUsers />} />
             <Route path="vouchers" element={<ManageVouchers />} />
             <Route path="flash-sale" element={<ManageFlashSale />} />
+            <Route path="moderation" element={<ManageModeration />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />
@@ -119,7 +131,11 @@ export default function App() {
                     <CartProvider>
                       <OrdersProvider>
                         <VouchersProvider>
-                          <Shell />
+                          <PointsProvider>
+                            <StoriesProvider>
+                              <Shell />
+                            </StoriesProvider>
+                          </PointsProvider>
                         </VouchersProvider>
                       </OrdersProvider>
                     </CartProvider>

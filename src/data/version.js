@@ -1,9 +1,21 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.4.0";
+export const APP_VERSION = "1.5.0";
 
 export const CHANGELOG = [
+  {
+    version: "1.5.0",
+    date: "2026-08-27",
+    notes: [
+      "Logo mới ở đầu trang & favicon từ ảnh Zenith (mặt trời – mặt trăng); mascot AI Zeno đổi thành mặt trời vẽ kiểu bản thảo châu Âu trung cổ (không khuôn mặt)",
+      "Sửa lỗi font dòng chữ tay 'Sách hay, giao tận nơi.' (Caveat không có tiếng Việt) → dùng Dancing Script",
+      "Cộng đồng truyện (/stories): người dùng đăng ký quyền tác giả (kèm thỏa thuận), admin duyệt; tác giả đăng truyện/chương, từng chương phải được kiểm duyệt",
+      "Thích truyện/chương, theo dõi tác giả, bình luận theo chương; Dashboard tác giả (ký tự, lượt thích, người theo dõi) — chưa tính tiền, chỉ ghi chú chia sẻ doanh thu theo hợp đồng & pháp luật",
+      "Admin → Kiểm duyệt: duyệt/từ chối yêu cầu tác giả và từng chương (kèm lý do)",
+      "Điểm thưởng (Reward Points): kiếm điểm khi đọc chương, bình luận ≥50 ký tự, đánh giá sách ≥50 ký tự, chương được duyệt; hạng Đồng→Bạc→Vàng→Kim Cương; đổi khung avatar & voucher. Không nạp tiền, không đổi ra tiền mặt",
+    ],
+  },
   {
     version: "1.4.0",
     date: "2026-08-26",

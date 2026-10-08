@@ -46,8 +46,8 @@ export function generateReply({ text, lang, currentUser, orders, books }) {
       type: "text",
       text:
         lang === "vi"
-          ? `Chào bạn! Mình là Zeno 🐼 — trợ lý của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm. Bạn cần gì nào?`
-          : `Hi there! I'm Zeno 🐼, your Zenith Books assistant. I can help you find books, track orders, or guide you through shopping. What do you need?`,
+          ? `Chào bạn! Mình là Zeno — trợ lý của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm. Bạn cần gì nào?`
+          : `Hi there! I'm Zeno, your Zenith Books assistant. I can help you find books, track orders, or guide you through shopping. What do you need?`,
     };
   }
 

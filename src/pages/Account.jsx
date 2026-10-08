@@ -10,8 +10,9 @@ import { useToast } from "../context/ToastContext";
 import BookCard from "../components/BookCard";
 import ReviewFormModal from "../components/ReviewFormModal";
 import { formatVND } from "../utils/helpers";
+import { usePoints, tierOf, TIERS, FRAMES, VOUCHER_REWARDS } from "../context/PointsContext";
 
-const TABS = ["info", "wishlist", "addresses", "orders", "settings"];
+const TABS = ["info", "wishlist", "addresses", "orders", "rewards", "settings"];
 
 export default function Account() {
   const { t } = useLang();
@@ -37,6 +38,7 @@ export default function Account() {
       {tab === "wishlist" && <WishlistTab />}
       {tab === "addresses" && <AddressesTab />}
       {tab === "orders" && <OrdersTab />}
+      {tab === "rewards" && <RewardsTab />}
       {tab === "settings" && <SettingsTab />}
     </div>
   );
@@ -51,6 +53,9 @@ function ProfileTab() {
   const { t } = useLang();
   const { showToast } = useToast();
   const fileRef = useRef(null);
+  const { profileOf, lifetimeOf } = usePoints();
+  const frame = profileOf(currentUser.id).frame;
+  const tier = tierOf(lifetimeOf(currentUser.id));
   const [form, setForm] = useState({
     name: currentUser.name,
     phone: currentUser.phone || "",
@@ -82,7 +87,7 @@ function ProfileTab() {
     <div className="account-card profile-card-wide">
       <div className="profile-layout">
         <div className="profile-side">
-          <div className="profile-avatar profile-avatar-lg" onClick={() => fileRef.current.click()}>
+          <div className={`profile-avatar profile-avatar-lg frame-${frame}`} onClick={() => fileRef.current.click()}>
             {currentUser.avatar ? (
               <img src={currentUser.avatar} alt={currentUser.name} />
             ) : (
@@ -96,6 +101,7 @@ function ProfileTab() {
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={handlePhoto} />
           <p className="profile-email">{currentUser.email}</p>
           <span className={`role-badge role-${currentUser.role}`}>{currentUser.role}</span>
+          <span className="tier-label" style={{ color: tier.color, borderColor: tier.color }}>◆ {t(`tier_${tier.id}`)}</span>
         </div>
 
         <form onSubmit={handleSave} className="profile-form profile-fields">
@@ -506,6 +512,130 @@ function SecuritySection() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
+// Điểm thưởng — chỉ dùng trong website (khung avatar, huy hiệu, voucher).
+// Không nạp tiền để mua điểm, không đổi ra tiền mặt.
+// ----------------------------------------------------------------------
+function RewardsTab() {
+  const { currentUser } = useAuth();
+  const { balanceOf, lifetimeOf, profileOf, entriesOf, buyFrame, equipFrame, redeemVoucher } = usePoints();
+  const { t, lang } = useLang();
+  const { showToast } = useToast();
+  const uidv = currentUser.id;
+  const balance = balanceOf(uidv);
+  const lifetime = lifetimeOf(uidv);
+  const tier = tierOf(lifetime);
+  const nextTier = TIERS.find((x) => x.min > lifetime);
+  const prof = profileOf(uidv);
+  const pct = nextTier ? Math.min(100, ((lifetime - tier.min) / (nextTier.min - tier.min)) * 100) : 100;
+
+  const report = (res, okMsg) => {
+    if (res.ok) showToast(okMsg);
+    else if (res.error) showToast(t(res.error));
+  };
+
+  return (
+    <div className="rewards">
+      <div className="account-card rewards-hero">
+        <div>
+          <p className="settings-desc" style={{ margin: 0 }}>{t("rw_balance")}</p>
+          <p className="rewards-balance">{balance.toLocaleString()}</p>
+        </div>
+        <div className="rewards-tier">
+          <span className="tier-label big" style={{ color: tier.color, borderColor: tier.color }}>◆ {t(`tier_${tier.id}`)}</span>
+          <div className="flash-progress-mini" style={{ width: "100%", height: 8, margin: "8px 0 4px" }}>
+            <div className="flash-progress-mini-fill" style={{ width: `${pct}%`, background: tier.color }} />
+          </div>
+          <span className="text-muted-sm">
+            {nextTier
+              ? t("rw_next_tier").replace("{n}", nextTier.min - lifetime).replace("{tier}", t(`tier_${nextTier.id}`))
+              : t("rw_max_tier")}
+          </span>
+        </div>
+      </div>
+      <p className="admin-notice">🔒 {t("rw_notice")}</p>
+
+      <div className="settings-card" style={{ maxWidth: "none", marginBottom: 16 }}>
+        <h3 className="settings-header">{t("rw_earn_title")}</h3>
+        <ul className="earn-list">
+          <li>{t("rw_earn_read")}</li>
+          <li>{t("rw_earn_comment")}</li>
+          <li>{t("rw_earn_review")}</li>
+          <li>{t("rw_earn_author")}</li>
+        </ul>
+      </div>
+
+      <h3>{t("rw_shop_frames")}</h3>
+      <div className="frame-grid">
+        {FRAMES.map((f) => {
+          const owned = f.id === "none" || prof.ownedFrames.includes(f.id);
+          return (
+            <div key={f.id} className="frame-card">
+              <span className={`uavatar frame-${f.id}`} style={{ width: 64, height: 64 }}>
+                <span className="uavatar-inner"><span>{currentUser.name.slice(0, 1).toUpperCase()}</span></span>
+              </span>
+              <strong>{t(`frame_${f.id}`)}</strong>
+              {owned ? (
+                <button className="btn btn-ghost btn-sm" disabled={prof.frame === f.id} onClick={() => equipFrame(f.id)}>
+                  {prof.frame === f.id ? t("rw_equipped") : t("rw_equip")}
+                </button>
+              ) : (
+                <button className="btn btn-outline btn-sm" onClick={() => report(buyFrame(f.id), "✓")}>
+                  {f.cost} · {t("rw_buy")}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <h3 style={{ marginTop: 24 }}>{t("rw_shop_vouchers")}</h3>
+      <div className="frame-grid">
+        {VOUCHER_REWARDS.map((v) => (
+          <div key={v.id} className="frame-card">
+            <span style={{ fontSize: 30 }}>🎟️</span>
+            <strong>{t(v.labelKey)}</strong>
+            <button className="btn btn-outline btn-sm" onClick={() => report(redeemVoucher(v.id), "✓")}>
+              {v.cost} · {t("rw_buy")}
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {prof.vouchers.length > 0 && (
+        <div className="settings-card" style={{ maxWidth: "none", marginTop: 16 }}>
+          <h3 className="settings-header">{t("rw_my_vouchers")}</h3>
+          {prof.vouchers.map((v) => (
+            <div key={v.code} className="settings-row">
+              <span>{t(v.labelKey)}</span>
+              <code className="voucher-code-tag">{v.code}</code>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <h3 style={{ marginTop: 24 }}>{t("rw_history")}</h3>
+      {entriesOf(uidv).length === 0 ? (
+        <p className="empty-note">—</p>
+      ) : (
+        <div className="settings-card" style={{ maxWidth: "none" }}>
+          {entriesOf(uidv).slice(0, 10).map((l) => (
+            <div key={l.id} className="settings-row">
+              <span>
+                {t(`rw_reason_${l.reason}`)}
+                <span className="text-muted-sm"> · {new Date(l.createdAt).toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US")}</span>
+              </span>
+              <strong style={{ color: l.delta > 0 ? "var(--success)" : "var(--danger)" }}>
+                {l.delta > 0 ? "+" : ""}{l.delta}
+              </strong>
+            </div>
+          ))}
         </div>
       )}
     </div>

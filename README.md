@@ -28,6 +28,7 @@ Website bán sách trực tuyến chuyên nghiệp, xây dựng bằng **React +
 |-----------|-----------------------|------------|
 | Quản trị  | admin@zenith.com      | admin123   |
 | Khách hàng| customer@zenith.com   | customer123|
+| Tác giả   | author@zenith.com     | author123  |
 
 Bạn cũng có thể tạo tài khoản khách hàng mới ở trang **Đăng ký**.
 

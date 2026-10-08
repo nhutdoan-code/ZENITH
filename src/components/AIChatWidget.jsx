@@ -6,6 +6,7 @@ import { useOrders } from "../context/OrdersContext";
 import { useBooks } from "../context/BooksContext";
 import { generateReply } from "../utils/chatBot";
 import { formatVND } from "../utils/helpers";
+import SunMascot from "./SunMascot";
 
 const QUICK_REPLIES_VI = [
   "Gợi ý sách hay",
@@ -35,8 +36,8 @@ export default function AIChatWidget() {
         type: "text",
         text:
           lang === "vi"
-            ? "Xin chào! Mình là Zeno 🐼 — trợ lý ảo của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm."
-            : "Hi! I'm Zeno 🐼, Zenith Books' assistant. I can help you find books, track orders, or guide you through shopping.",
+            ? "Xin chào! Mình là Zeno — trợ lý ảo của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm."
+            : "Hi! I'm Zeno, Zenith Books' assistant. I can help you find books, track orders, or guide you through shopping.",
       },
     },
   ]);
@@ -74,7 +75,7 @@ export default function AIChatWidget() {
       {open && (
         <div className="ai-chat-panel">
           <div className="ai-chat-header">
-            <div className="ai-chat-avatar">🐼</div>
+            <div className="ai-chat-avatar"><SunMascot size={34} /></div>
             <div>
               <strong>Zeno</strong>
               <p>{lang === "vi" ? "Trợ lý Zenith Books" : "Zenith Books assistant"}</p>
@@ -129,7 +130,7 @@ export default function AIChatWidget() {
         onClick={() => setOpen((o) => !o)}
         aria-label="Zeno AI assistant"
       >
-        {open ? "×" : "🐼"}
+        {open ? "×" : <SunMascot size={46} />}
       </button>
     </div>
   );

@@ -50,8 +50,7 @@ export default function Header({ onOpenAI }) {
         </button>
 
         <Link to="/" className="brand">
-          <span className="brand-mark">Z</span>
-          <span className="brand-name">Zenith Books</span>
+          <img src="/logo-zenith.png" alt="Zenith Books" className="brand-logo" />
         </Link>
 
         <nav className={`main-nav ${mobileOpen ? "open" : ""}`}>
@@ -63,6 +62,9 @@ export default function Header({ onOpenAI }) {
           </NavLink>
           <NavLink to="/rankings" onClick={() => setMobileOpen(false)}>
             {t("nav_rankings")}
+          </NavLink>
+          <NavLink to="/stories" onClick={() => setMobileOpen(false)}>
+            {t("nav_stories")}
           </NavLink>
           {isAdmin && (
             <NavLink to="/admin" onClick={() => setMobileOpen(false)}>
@@ -140,6 +142,7 @@ export default function Header({ onOpenAI }) {
                   <>
                     <div className="dropdown-user">{currentUser.name}</div>
                     <Link to="/account" onClick={() => setMenuOpen(false)}>{t("my_account")}</Link>
+                    <Link to="/author" onClick={() => setMenuOpen(false)}>✎ {t("au_menu")}</Link>
                     {isAdmin && (
                       <Link to="/admin" onClick={() => setMenuOpen(false)}>{t("dashboard")}</Link>
                     )}

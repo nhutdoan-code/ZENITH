@@ -9,8 +9,7 @@ export default function Footer() {
       <div className="container footer-inner">
         <div className="footer-col footer-brand">
           <div className="brand">
-            <span className="brand-mark">Z</span>
-            <span className="brand-name">Zenith Books</span>
+            <img src="/logo-zenith.png" alt="Zenith Books" className="brand-logo" />
           </div>
           <p>{t("footer_about")}</p>
         </div>

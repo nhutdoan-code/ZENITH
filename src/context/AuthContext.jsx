@@ -15,6 +15,18 @@ const SEED_USERS = [
     createdAt: "2024-01-01T00:00:00.000Z",
   },
   {
+    id: "author_seed",
+    name: "Lạc Nhật",
+    email: "author@zenith.com",
+    password: "author123",
+    role: "customer",
+    avatar: "",
+    addresses: [],
+    authorStatus: "approved",
+    penName: "Lạc Nhật",
+    createdAt: "2024-01-03T00:00:00.000Z",
+  },
+  {
     id: "customer_seed",
     name: "Nguyễn Văn A",
     email: "customer@zenith.com",
@@ -38,7 +50,7 @@ const SEED_USERS = [
 
 function ensureShape(u) {
   // đảm bảo tài khoản cũ (tạo trước khi có avatar/addresses/thông tin mở rộng) vẫn hoạt động bình thường
-  return { avatar: "", addresses: [], phone: "", dob: "", gender: "", bio: "", showEmail: false, ...u };
+  return { avatar: "", addresses: [], phone: "", dob: "", gender: "", bio: "", showEmail: false, authorStatus: "none", penName: "", ...u };
 }
 
 // Luôn đảm bảo 2 tài khoản demo (admin/customer) tồn tại, kể cả khi localStorage
@@ -59,7 +71,7 @@ function mergeWithSeed(storedUsers) {
 }
 
 export function resetDemoData() {
-  ["zenith_users", "zenith_current_user", "zenith_cart", "zenith_wishlist", "zenith_orders"].forEach(
+  ["zenith_users", "zenith_current_user", "zenith_cart", "zenith_wishlist", "zenith_orders", "zenith_vouchers", "zenith_flash_sale", "zenith_reviews", "zenith_stories", "zenith_story_chapters", "zenith_story_likes", "zenith_story_comments", "zenith_story_follows", "zenith_points_ledger", "zenith_points_profiles"].forEach(
     (k) => localStorage.removeItem(k)
   );
   window.location.reload();
@@ -168,13 +180,40 @@ export function AuthProvider({ children }) {
     });
   };
 
+  // ----- Quyền tác giả: người dùng gửi yêu cầu (kèm đồng ý thỏa thuận), admin duyệt -----
+  const requestAuthor = (penName) => {
+    const patch = {
+      authorStatus: "pending",
+      penName: penName.trim(),
+      authorAgreedAt: new Date().toISOString(),
+    };
+    setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, ...patch } : u)));
+    setCurrentUser((prev) => ({ ...prev, ...patch }));
+  };
+
+  const setAuthorStatus = (userId, status) =>
+    setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, authorStatus: status } : u)));
+
+  // currentUser công khai luôn được đồng bộ từ danh sách users (để thấy ngay khi admin duyệt)
+  const me = (() => {
+    if (!currentUser) return null;
+    const live = users.find((u) => u.id === currentUser.id);
+    if (!live) return currentUser;
+    const { password: _pw, ...safe } = live;
+    return safe;
+  })();
+
   const isAdmin = currentUser?.role === "admin";
+  const isAuthor = me?.authorStatus === "approved";
 
   return (
     <AuthContext.Provider
       value={{
         users,
-        currentUser,
+        currentUser: me,
+        requestAuthor,
+        setAuthorStatus,
+        isAuthor,
         login,
         register,
         logout,
