@@ -15,6 +15,8 @@ export default function AdminLayout() {
           <NavLink to="/admin/books">{t("admin_books")}</NavLink>
           <NavLink to="/admin/orders">{t("admin_orders")}</NavLink>
           <NavLink to="/admin/users">{t("admin_users")}</NavLink>
+          <NavLink to="/admin/vouchers">{t("admin_vouchers")}</NavLink>
+          <NavLink to="/admin/flash-sale">{t("admin_flash_sale")}</NavLink>
         </nav>
       </aside>
       <div className="admin-content">

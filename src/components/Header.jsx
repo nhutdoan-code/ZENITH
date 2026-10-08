@@ -61,6 +61,9 @@ export default function Header({ onOpenAI }) {
           <NavLink to="/shop" onClick={() => setMobileOpen(false)}>
             {t("nav_shop")}
           </NavLink>
+          <NavLink to="/rankings" onClick={() => setMobileOpen(false)}>
+            {t("nav_rankings")}
+          </NavLink>
           {isAdmin && (
             <NavLink to="/admin" onClick={() => setMobileOpen(false)}>
               {t("nav_admin")}

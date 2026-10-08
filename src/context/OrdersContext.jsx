@@ -8,7 +8,16 @@ export function OrdersProvider({ children }) {
 
   useEffect(() => saveLS("zenith_orders", orders), [orders]);
 
-  const placeOrder = ({ userId, customer, items, subtotal, shippingFee, paymentMethod }) => {
+  const placeOrder = ({
+    userId,
+    customer,
+    items,
+    subtotal,
+    shippingFee,
+    paymentMethod,
+    discount = 0,
+    voucherCode = null,
+  }) => {
     const order = {
       id: uid("order").toUpperCase(),
       userId,
@@ -16,7 +25,9 @@ export function OrdersProvider({ children }) {
       items,
       subtotal,
       shippingFee,
-      total: subtotal + shippingFee,
+      discount,
+      voucherCode,
+      total: Math.max(0, subtotal + shippingFee - discount),
       paymentMethod,
       status: "pending",
       createdAt: new Date().toISOString(),

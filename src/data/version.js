@@ -1,9 +1,20 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.3.1";
+export const APP_VERSION = "1.4.0";
 
 export const CHANGELOG = [
+  {
+    version: "1.4.0",
+    date: "2026-08-26",
+    notes: [
+      "Mã giảm giá: nhập mã ở bước thanh toán (giảm %, giảm tiền cố định, miễn phí ship); admin quản lý mã tại Admin → Mã giảm giá. Mã demo: WELCOME10, SACH50K, FREESHIP",
+      "Flash Sale: khu vực đếm ngược trên trang chủ, giá sale + thanh tiến độ trên card và trang chi tiết; admin cấu hình tại Admin → Flash Sale",
+      "Bảng xếp hạng (/rankings): Đánh giá cao nhất, Nhiều lượt đánh giá, Ưu đãi tốt nhất, Đáng đọc",
+      "Popup hộp quà chào mừng (1 lần/phiên) giới thiệu sách mới, sách hot và mã giảm giá",
+      "Typography đa dạng: chữ viết tay Caveat, Fraunces nghiêng/đậm, Inter nhạt, nhãn in hoa giãn chữ",
+    ],
+  },
   {
     version: "1.3.1",
     date: "2026-07-08",

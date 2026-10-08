@@ -1,12 +1,18 @@
 import { Link } from "react-router-dom";
 import { useLang } from "../context/LangContext";
 import { useBooks } from "../context/BooksContext";
+import { useFlashSale } from "../context/FlashSaleContext";
+import Countdown from "../components/Countdown";
 import { CATEGORIES } from "../data/books";
 import BookCard from "../components/BookCard";
 
 export default function Home({ onOpenAI }) {
   const { t } = useLang();
   const { books } = useBooks();
+  const { flashSale, isLive } = useFlashSale();
+  const flashItems = flashSale.items
+    .map((i) => ({ info: i, book: books.find((b) => b.id === i.bookId) }))
+    .filter((x) => x.book);
 
   const featured = [...books].sort((a, b) => b.rating - a.rating).slice(0, 4);
   const newArrivals = [...books].sort((a, b) => b.publishYear - a.publishYear).slice(0, 4);
@@ -19,7 +25,7 @@ export default function Home({ onOpenAI }) {
       <section className="hero">
         <div className="container hero-inner">
           <div className="hero-text">
-            <span className="eyebrow">Zenith Books</span>
+            <span className="hand hero-hand">{t("brand_tagline")}</span>
             <h1>{t("hero_title")}</h1>
             <p>{t("hero_subtitle")}</p>
             <div className="hero-actions">
@@ -40,6 +46,23 @@ export default function Home({ onOpenAI }) {
           </div>
         </div>
       </section>
+
+      {isLive && flashItems.length > 0 && (
+        <section className="container section flash-section">
+          <div className="flash-head">
+            <h2 className="flash-title">{t("flash_sale_title")}</h2>
+            <div className="flash-timer">
+              <span>{t("flash_sale_ends_in")}</span>
+              <Countdown endsAt={flashSale.endsAt} />
+            </div>
+          </div>
+          <div className="book-grid">
+            {flashItems.map(({ info, book }) => (
+              <BookCard key={book.id} book={book} flashSale={info} />
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="container section">
         <div className="section-head">

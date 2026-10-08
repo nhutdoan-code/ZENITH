@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { useOrders } from "../context/OrdersContext";
+import { useVouchers } from "../context/VouchersContext";
 import { useBooks } from "../context/BooksContext";
 import { useLang } from "../context/LangContext";
 import { formatVND } from "../utils/helpers";
@@ -13,9 +14,42 @@ export default function Checkout() {
   const { items, subtotal, clearCart } = useCart();
   const { currentUser, addAddress } = useAuth();
   const { placeOrder } = useOrders();
+  const { validateVoucher, incrementUse } = useVouchers();
   const { decreaseStock } = useBooks();
   const { t } = useLang();
   const navigate = useNavigate();
+
+  const [voucherInput, setVoucherInput] = useState("");
+  const [appliedVoucher, setAppliedVoucher] = useState(null); // {code, discount, type}
+  const [voucherError, setVoucherError] = useState("");
+
+  const shippingFeeBase = SHIPPING_FEE;
+  const isFreeship = appliedVoucher?.type === "freeship";
+  const shippingFee = isFreeship ? 0 : shippingFeeBase;
+  const discount = appliedVoucher?.discount || 0;
+  const total = Math.max(0, subtotal + shippingFee - discount);
+
+  const handleApplyVoucher = () => {
+    setVoucherError("");
+    if (!voucherInput.trim()) return;
+    const res = validateVoucher(voucherInput, subtotal);
+    if (!res.ok) {
+      if (res.error === "voucher_min_order") {
+        setVoucherError(t("voucher_min_order").replace("{amount}", formatVND(res.minOrder)));
+      } else {
+        setVoucherError(t(res.error));
+      }
+      setAppliedVoucher(null);
+      return;
+    }
+    setAppliedVoucher({ code: res.voucher.code, discount: res.discount, type: res.voucher.type });
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher(null);
+    setVoucherInput("");
+    setVoucherError("");
+  };
 
   const savedAddresses = currentUser?.addresses || [];
   const defaultAddr = savedAddresses.find((a) => a.isDefault) || savedAddresses[0] || null;
@@ -75,9 +109,12 @@ export default function Checkout() {
       customer: { name: form.name, phone: form.phone, address: form.address, city: form.city },
       items,
       subtotal,
-      shippingFee: SHIPPING_FEE,
+      shippingFee,
       paymentMethod: form.payment,
+      discount,
+      voucherCode: appliedVoucher?.code || null,
     });
+    if (appliedVoucher) incrementUse(appliedVoucher.code);
     decreaseStock(items.map((i) => ({ id: i.id, qty: i.qty })));
     clearCart();
     setPlacedOrder(order);
@@ -206,17 +243,49 @@ export default function Checkout() {
               <span>{formatVND(i.price * i.qty)}</span>
             </div>
           ))}
+          <div className="voucher-box">
+            {appliedVoucher ? (
+              <div className="voucher-applied-row">
+                <span>
+                  🎟️ <code className="voucher-code-tag">{appliedVoucher.code}</code>
+                </span>
+                <button type="button" className="link-more" onClick={handleRemoveVoucher}>
+                  {t("remove_voucher")}
+                </button>
+              </div>
+            ) : (
+              <div className="voucher-input-row">
+                <input
+                  value={voucherInput}
+                  onChange={(e) => setVoucherInput(e.target.value)}
+                  placeholder={t("voucher_code_placeholder")}
+                  style={{ textTransform: "uppercase" }}
+                />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={handleApplyVoucher}>
+                  {t("apply_voucher")}
+                </button>
+              </div>
+            )}
+            {voucherError && <p className="form-error">{voucherError}</p>}
+          </div>
+
           <div className="summary-row">
             <span>{t("subtotal")}</span>
             <span>{formatVND(subtotal)}</span>
           </div>
           <div className="summary-row">
             <span>{t("shipping_fee")}</span>
-            <span>{formatVND(SHIPPING_FEE)}</span>
+            <span>{isFreeship ? <s>{formatVND(shippingFeeBase)}</s> : formatVND(shippingFee)}</span>
           </div>
+          {discount > 0 && (
+            <div className="summary-row voucher-discount-row">
+              <span>{t("voucher_discount")}</span>
+              <span>-{formatVND(discount)}</span>
+            </div>
+          )}
           <div className="summary-row total">
             <span>{t("total")}</span>
-            <span>{formatVND(subtotal + SHIPPING_FEE)}</span>
+            <span>{formatVND(total)}</span>
           </div>
           <button type="submit" className="btn btn-primary btn-block">
             {t("place_order")}

@@ -6,22 +6,25 @@ import { useLang } from "../context/LangContext";
 import { useWishlist } from "../context/WishlistContext";
 import { formatVND } from "../utils/helpers";
 
-export default function BookCard({ book }) {
+export default function BookCard({ book, flashSale }) {
   const { addItem } = useCart();
   const { showToast } = useToast();
   const { t } = useLang();
   const { isWishlisted, toggleWishlist } = useWishlist();
 
+  const displayPrice = flashSale ? flashSale.salePrice : book.price;
+  const displayOldPrice = flashSale ? book.price : book.oldPrice;
   const discount =
-    book.oldPrice > book.price
-      ? Math.round(((book.oldPrice - book.price) / book.oldPrice) * 100)
+    displayOldPrice > displayPrice
+      ? Math.round(((displayOldPrice - displayPrice) / displayOldPrice) * 100)
       : 0;
   const liked = isWishlisted(book.id);
+  const soldOut = flashSale ? flashSale.soldCount >= flashSale.stockLimit : book.stock <= 0;
 
   const handleAdd = (e) => {
     e.preventDefault();
-    if (book.stock <= 0) return;
-    addItem(book, 1);
+    if (soldOut || book.stock <= 0) return;
+    addItem(flashSale ? { ...book, price: flashSale.salePrice } : book, 1);
     showToast(t("toast_added_cart"));
   };
 
@@ -40,7 +43,8 @@ export default function BookCard({ book }) {
         />
         <img src={book.cover} alt={book.title} loading="lazy" className="cover-img" />
         {discount > 0 && <span className="badge-discount">-{discount}%</span>}
-        {book.stock <= 0 && <span className="badge-oos">{t("out_of_stock")}</span>}
+        {(book.stock <= 0 || soldOut) && <span className="badge-oos">{t("out_of_stock")}</span>}
+        {flashSale && !soldOut && <span className="badge-flash">⚡</span>}
         <button
           className={`wishlist-btn ${liked ? "active" : ""}`}
           onClick={handleWishlist}
@@ -57,17 +61,30 @@ export default function BookCard({ book }) {
         </h3>
         <p className="book-card-author">{book.author}</p>
         <StarRating value={book.rating} size={12} />
+        {flashSale && (
+          <div className="flash-progress">
+            <div
+              className="flash-progress-fill"
+              style={{ width: `${Math.min(100, (flashSale.soldCount / flashSale.stockLimit) * 100)}%` }}
+            />
+            <span className="flash-progress-label">
+              {flashSale.soldCount}/{flashSale.stockLimit} {t("flash_sale_sold")}
+            </span>
+          </div>
+        )}
         <div className="book-card-price-row">
           <div>
-            <span className="price-current">{formatVND(book.price)}</span>
-            {book.oldPrice > book.price && (
-              <span className="price-old">{formatVND(book.oldPrice)}</span>
+            <span className={`price-current ${flashSale ? "price-flash" : ""}`}>
+              {formatVND(displayPrice)}
+            </span>
+            {displayOldPrice > displayPrice && (
+              <span className="price-old">{formatVND(displayOldPrice)}</span>
             )}
           </div>
           <button
             className="icon-btn add-cart-btn"
             onClick={handleAdd}
-            disabled={book.stock <= 0}
+            disabled={book.stock <= 0 || soldOut}
             aria-label={t("add_to_cart")}
             title={t("add_to_cart")}
           >

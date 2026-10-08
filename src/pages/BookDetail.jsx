@@ -6,6 +6,8 @@ import { useToast } from "../context/ToastContext";
 import { useLang } from "../context/LangContext";
 import { useWishlist } from "../context/WishlistContext";
 import { useReviews } from "../context/ReviewsContext";
+import { useFlashSale } from "../context/FlashSaleContext";
+import Countdown from "../components/Countdown";
 import StarRating from "../components/StarRating";
 import BookCard from "../components/BookCard";
 import { formatVND } from "../utils/helpers";
@@ -18,6 +20,7 @@ export default function BookDetail() {
   const { t } = useLang();
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { reviewsForBook, averageRating } = useReviews();
+  const { flashSale, isLive, getSaleInfo } = useFlashSale();
   const navigate = useNavigate();
   const [qty, setQty] = useState(1);
 
@@ -38,18 +41,23 @@ export default function BookDetail() {
     .filter((b) => b.category === book.category && b.id !== book.id)
     .slice(0, 4);
 
+  const saleInfo = isLive ? getSaleInfo(book.id) : null;
+  const flashActive = saleInfo && saleInfo.soldCount < saleInfo.stockLimit;
+  const displayPrice = flashActive ? saleInfo.salePrice : book.price;
+  const displayOldPrice = flashActive ? book.price : book.oldPrice;
+  const cartBook = flashActive ? { ...book, price: saleInfo.salePrice } : book;
   const discount =
-    book.oldPrice > book.price
-      ? Math.round(((book.oldPrice - book.price) / book.oldPrice) * 100)
+    displayOldPrice > displayPrice
+      ? Math.round(((displayOldPrice - displayPrice) / displayOldPrice) * 100)
       : 0;
 
   const handleAdd = () => {
-    addItem(book, qty);
+    addItem(cartBook, qty);
     showToast(t("toast_added_cart"));
   };
 
   const handleBuyNow = () => {
-    addItem(book, qty);
+    addItem(cartBook, qty);
     navigate("/cart");
   };
 
@@ -75,11 +83,21 @@ export default function BookDetail() {
           <StarRating value={book.rating} size={16} />
 
           <div className="book-detail-price">
-            <span className="price-current">{formatVND(book.price)}</span>
-            {book.oldPrice > book.price && (
-              <span className="price-old">{formatVND(book.oldPrice)}</span>
+            <span className={`price-current ${flashActive ? "price-flash" : ""}`}>
+              {formatVND(displayPrice)}
+            </span>
+            {displayOldPrice > displayPrice && (
+              <span className="price-old">{formatVND(displayOldPrice)}</span>
             )}
           </div>
+
+          {flashActive && (
+            <div className="flash-banner">
+              <strong>{t("flash_sale_title")}</strong>
+              <span>{t("flash_sale_ends_in")}</span>
+              <Countdown endsAt={flashSale.endsAt} compact />
+            </div>
+          )}
 
           <p className={`stock-line ${book.stock <= 0 ? "oos" : ""}`}>
             {book.stock > 0
