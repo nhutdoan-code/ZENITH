@@ -11,8 +11,10 @@ import BookCard from "../components/BookCard";
 import ReviewFormModal from "../components/ReviewFormModal";
 import { formatVND } from "../utils/helpers";
 import { usePoints, tierOf, TIERS, FRAMES, VOUCHER_REWARDS } from "../context/PointsContext";
+import { useMail } from "../context/MailContext";
+import ZnitIcon from "../components/ZnitIcon";
 
-const TABS = ["info", "wishlist", "addresses", "orders", "rewards", "settings"];
+const TABS = ["info", "wishlist", "addresses", "orders", "rewards", "mail", "settings"];
 
 export default function Account() {
   const { t } = useLang();
@@ -39,6 +41,7 @@ export default function Account() {
       {tab === "addresses" && <AddressesTab />}
       {tab === "orders" && <OrdersTab />}
       {tab === "rewards" && <RewardsTab />}
+      {tab === "mail" && <MailTab />}
       {tab === "settings" && <SettingsTab />}
     </div>
   );
@@ -545,7 +548,8 @@ function RewardsTab() {
       <div className="account-card rewards-hero">
         <div>
           <p className="settings-desc" style={{ margin: 0 }}>{t("rw_balance")}</p>
-          <p className="rewards-balance">{balance.toLocaleString()}</p>
+          <p className="rewards-balance"><ZnitIcon size={44} /> {balance.toLocaleString()}</p>
+          <p className="znit-tagline">{t("rw_tagline")}</p>
         </div>
         <div className="rewards-tier">
           <span className="tier-label big" style={{ color: tier.color, borderColor: tier.color }}>◆ {t(`tier_${tier.id}`)}</span>
@@ -634,6 +638,46 @@ function RewardsTab() {
               <strong style={{ color: l.delta > 0 ? "var(--success)" : "var(--danger)" }}>
                 {l.delta > 0 ? "+" : ""}{l.delta}
               </strong>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
+// Hộp thư (mô phỏng): các email hệ thống "gửi" tới email liên hệ của bạn.
+// ----------------------------------------------------------------------
+function MailTab() {
+  const { currentUser } = useAuth();
+  const { mailsFor, markRead } = useMail();
+  const { t, lang } = useLang();
+  const [openId, setOpenId] = useState(null);
+  const list = mailsFor(currentUser.id);
+
+  return (
+    <div>
+      <p className="admin-notice">✉️ {t("mail_demo_note")}</p>
+      {list.length === 0 ? (
+        <p className="empty-note">{t("mail_empty")}</p>
+      ) : (
+        <div className="mail-list">
+          {list.map((m) => (
+            <div key={m.id} className={`mail-item ${m.read ? "" : "unread"}`}>
+              <button
+                className="mail-head"
+                onClick={() => {
+                  setOpenId(openId === m.id ? null : m.id);
+                  if (!m.read) markRead(m.id);
+                }}
+              >
+                <strong>{m.subject}</strong>
+                <span className="text-muted-sm">
+                  {m.to} · {new Date(m.createdAt).toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US")}
+                </span>
+              </button>
+              {openId === m.id && <div className="mail-body">{m.body}</div>}
             </div>
           ))}
         </div>

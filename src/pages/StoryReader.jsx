@@ -8,7 +8,7 @@ import UserAvatar, { TierLabel } from "../components/UserAvatar";
 
 export default function StoryReader() {
   const { id, cid } = useParams();
-  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, markRead } = useStories();
+  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, markRead, trackHot } = useStories();
   const { currentUser, users } = useAuth();
   const { t, lang } = useLang();
   const { showToast } = useToast();
@@ -20,7 +20,10 @@ export default function StoryReader() {
   const chapter = chapters[idx];
 
   useEffect(() => {
-    if (story && chapter) markRead(chapter.id, story.authorId);
+    if (story && chapter) {
+      markRead(chapter.id, story.authorId);
+      trackHot(story.id, chapter.id, story.authorId);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cid, currentUser?.id]);
 

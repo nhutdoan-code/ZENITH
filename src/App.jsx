@@ -13,6 +13,7 @@ import { VouchersProvider } from "./context/VouchersContext";
 import { FlashSaleProvider } from "./context/FlashSaleContext";
 import { PointsProvider } from "./context/PointsContext";
 import { StoriesProvider } from "./context/StoriesContext";
+import { MailProvider } from "./context/MailContext";
 import { ToastProvider } from "./context/ToastContext";
 
 import Header from "./components/Header";
@@ -132,9 +133,11 @@ export default function App() {
                       <OrdersProvider>
                         <VouchersProvider>
                           <PointsProvider>
-                            <StoriesProvider>
-                              <Shell />
-                            </StoriesProvider>
+                            <MailProvider>
+                              <StoriesProvider>
+                                <Shell />
+                              </StoriesProvider>
+                            </MailProvider>
                           </PointsProvider>
                         </VouchersProvider>
                       </OrdersProvider>

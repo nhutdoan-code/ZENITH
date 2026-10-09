@@ -1,9 +1,21 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.5.0";
+export const APP_VERSION = "1.6.0";
 
 export const CHANGELOG = [
+  {
+    version: "1.6.0",
+    date: "2026-08-28",
+    notes: [
+      "Header nền xanh đêm có mây xoáy, đồng bộ với logo; mục 'Tác giả' tô vàng nổi bật khi đã là tác giả",
+      "Điểm thưởng đổi tên thành Znit (biểu tượng mặt trời trung cổ) — 'Tích lũy Znit để đưa trải nghiệm của bạn lên đỉnh cao'",
+      "Truyện: nhiều thể loại (tối đa 3), sửa tên/mô tả/thể loại/ảnh bìa; Thế giới truyện gồm Dành cho bạn (cá nhân hoá), Đang hot, Truyện mới",
+      "Độ hot (1 người/trang/ngày, không tính tác giả) → thu nhập ước tính 1 hot = 1₫ cập nhật liên tục; báo cáo tháng gửi vào Hộp thư ngày 1 (mô phỏng, chưa thanh toán thật)",
+      "Đăng ký tác giả chặt chẽ: họ tên, ngày sinh (18+), SĐT, email liên hệ, thỏa thuận sơ bộ; email xác nhận / chúc mừng vào Hộp thư",
+      "Làm rõ: truyện cộng đồng không bán và không nằm trong xếp hạng sách; trang chủ có mục Xếp hạng truyện cộng đồng riêng",
+    ],
+  },
   {
     version: "1.5.0",
     date: "2026-08-27",

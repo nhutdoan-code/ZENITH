@@ -3,6 +3,8 @@ import { useLang } from "../context/LangContext";
 import { useBooks } from "../context/BooksContext";
 import { useFlashSale } from "../context/FlashSaleContext";
 import Countdown from "../components/Countdown";
+import { useStories } from "../context/StoriesContext";
+import { StoryCover, GenreChips } from "./Stories";
 import { CATEGORIES } from "../data/books";
 import BookCard from "../components/BookCard";
 
@@ -10,6 +12,8 @@ export default function Home({ onOpenAI }) {
   const { t } = useLang();
   const { books } = useBooks();
   const { flashSale, isLive } = useFlashSale();
+  const { hottestStories, hotOf } = useStories();
+  const communityTop = hottestStories(5);
   const flashItems = flashSale.items
     .map((i) => ({ info: i, book: books.find((b) => b.id === i.bookId) }))
     .filter((x) => x.book);
@@ -80,6 +84,30 @@ export default function Home({ onOpenAI }) {
       <BookRow title={t("featured")} books={featured} />
       <BookRow title={t("new_arrivals")} books={newArrivals} />
       <BookRow title={t("best_sellers")} books={bestSellers} />
+
+      <section className="container section">
+        <div className="section-head">
+          <h2>📖 {t("st_hub_ranking")}</h2>
+          <Link to="/stories" className="link-more">{t("view_all")} →</Link>
+        </div>
+        <p className="community-notice">ℹ️ {t("st_notice")}</p>
+        <ol className="rank-list">
+          {communityTop.map((s, i) => (
+            <li key={s.id}>
+              <Link to={`/stories/${s.id}`} className={`rank-item ${i < 3 ? `rank-top-${i + 1}` : ""}`}>
+                <span className="rank-number">{i + 1}</span>
+                <div className="rank-cover-wrap"><StoryCover story={s} /></div>
+                <div className="rank-info">
+                  <h3>{s.title}</h3>
+                  <p>{s.authorName}</p>
+                  <GenreChips genres={s.genres} />
+                </div>
+                <div className="rank-meta"><strong>🔥 {hotOf(s.id)}</strong><span className="text-muted-sm">{t("st_hot_label")}</span></div>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
     </div>
   );
 }

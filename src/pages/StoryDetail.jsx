@@ -1,15 +1,20 @@
+import { useEffect } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { useStories } from "../context/StoriesContext";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LangContext";
-import { StoryCover } from "./Stories";
+import { StoryCover, GenreChips } from "./Stories";
 
 export default function StoryDetail() {
   const { id } = useParams();
-  const { stories, approvedChapters, likeCount, isLiked, toggleLike, isFollowing, toggleFollow, followerCount } = useStories();
+  const { stories, approvedChapters, likeCount, isLiked, toggleLike, isFollowing, toggleFollow, followerCount, hotOf, trackHot } = useStories();
   const { currentUser } = useAuth();
   const { t } = useLang();
   const story = stories.find((s) => s.id === id);
+  useEffect(() => {
+    if (story) trackHot(story.id, null, story.authorId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, currentUser?.id]);
   if (!story) return <Navigate to="/stories" replace />;
 
   const chapters = approvedChapters(story.id);
@@ -18,13 +23,14 @@ export default function StoryDetail() {
   return (
     <div className="container story-detail">
       <Link to="/stories" className="reader-back">← {t("st_title")}</Link>
+      <p className="community-notice">ℹ️ {t("st_notice")}</p>
       <div className="story-detail-grid">
         <StoryCover story={story} />
         <div>
-          <span className="book-card-category">{t(`genre_${story.genre}`)}</span>
+          <GenreChips genres={story.genres} />
           <h1>{story.title}</h1>
           <p className="book-detail-author">
-            {t("st_by")} <strong>{story.authorName}</strong> · {followerCount(story.authorId)} {t("st_followers")}
+            {t("st_by")} <strong>{story.authorName}</strong> · {followerCount(story.authorId)} {t("st_followers")} · 🔥 {hotOf(story.id)} {t("st_hot_label")}
           </p>
           <p className="book-detail-desc">{story.synopsis}</p>
 

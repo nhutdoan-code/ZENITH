@@ -50,7 +50,7 @@ const SEED_USERS = [
 
 function ensureShape(u) {
   // đảm bảo tài khoản cũ (tạo trước khi có avatar/addresses/thông tin mở rộng) vẫn hoạt động bình thường
-  return { avatar: "", addresses: [], phone: "", dob: "", gender: "", bio: "", showEmail: false, authorStatus: "none", penName: "", ...u };
+  return { avatar: "", addresses: [], phone: "", dob: "", gender: "", bio: "", showEmail: false, authorStatus: "none", penName: "", authorProfile: null, ...u };
 }
 
 // Luôn đảm bảo 2 tài khoản demo (admin/customer) tồn tại, kể cả khi localStorage
@@ -181,10 +181,12 @@ export function AuthProvider({ children }) {
   };
 
   // ----- Quyền tác giả: người dùng gửi yêu cầu (kèm đồng ý thỏa thuận), admin duyệt -----
-  const requestAuthor = (penName) => {
+  // profile: { fullName, dob, phone, contactEmail, penName, lang }
+  const requestAuthor = (profile) => {
     const patch = {
       authorStatus: "pending",
-      penName: penName.trim(),
+      penName: profile.penName.trim(),
+      authorProfile: { ...profile, contractVersion: "0.1" },
       authorAgreedAt: new Date().toISOString(),
     };
     setUsers((prev) => prev.map((u) => (u.id === currentUser.id ? { ...u, ...patch } : u)));

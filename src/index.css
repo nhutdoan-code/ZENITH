@@ -2172,3 +2172,104 @@ input[type="range"] {
 @media (max-width: 1024px) { .story-grid { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 860px) { .story-detail-grid { grid-template-columns: 1fr; } .story-detail-grid .story-cover { max-width: 220px; } .rewards-hero { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .story-grid { grid-template-columns: repeat(2, 1fr); } }
+
+
+/* =========================================================
+   Header nền xanh đêm + mây xoáy (đồng bộ với logo Zenith)
+   ========================================================= */
+.site-header {
+  --text: #ececec; --text-muted: #b9c6e6; --text-faint: #8fa0c8;
+  --card: rgba(255, 255, 255, 0.09); --card-hover: rgba(255, 255, 255, 0.17);
+  --border: rgba(160, 185, 235, 0.28); --bg-elevated: rgba(255, 255, 255, 0.06);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='72' viewBox='0 0 560 72'%3E %3Cg stroke='%238fb0e8' stroke-opacity='.42' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'%3E %3Cpath d='M-8 64 C6 48 28 54 38 42 C50 26 76 32 82 46 C98 40 114 50 110 64 Z' fill='%233a62a8' fill-opacity='.16'/%3E %3Cpath d='M46 48 c-6 -9 6 -15 11 -8 c3 5 -3 9 -6 6' fill='none'/%3E %3Cpath d='M88 56 c10 -6 22 -2 24 6' fill='none'/%3E %3Cpath d='M150 40 C158 28 176 30 182 42 C196 38 208 48 202 60 L146 60 C138 54 140 44 150 40 Z' fill='%233a62a8' fill-opacity='.14'/%3E %3Cpath d='M166 46 c-5 -8 5 -13 9 -6 c2 4 -2 7 -5 5' fill='none'/%3E %3Cpath d='M230 58 C240 44 260 46 268 58 C282 52 296 62 290 70 L226 70 Z' fill='%233a62a8' fill-opacity='.13'/%3E %3Cpath d='M258 52 c8 -6 18 -2 20 5' fill='none'/%3E %3Cpath d='M330 36 C340 22 362 24 370 38 C386 32 402 44 396 58 L326 58 C318 52 320 42 330 36 Z' fill='%233a62a8' fill-opacity='.15'/%3E %3Cpath d='M352 42 c-6 -9 6 -15 11 -8 c3 5 -3 9 -6 6' fill='none'/%3E %3Cpath d='M410 62 C420 50 440 52 448 62 C462 58 474 66 470 72 L406 72 Z' fill='%233a62a8' fill-opacity='.13'/%3E %3Cpath d='M486 50 C494 38 512 40 518 50 C532 46 546 56 540 66 L482 66 C474 62 476 54 486 50 Z' fill='%233a62a8' fill-opacity='.14'/%3E %3Cpath d='M502 54 c-5 -8 5 -13 9 -6' fill='none'/%3E %3C/g%3E %3Cg fill='%23e6efff'%3E %3Ccircle cx='20' cy='14' r='1.1' fill-opacity='.8'/%3E%3Ccircle cx='98' cy='10' r='.9' fill-opacity='.6'/%3E %3Ccircle cx='132' cy='24' r='1' fill-opacity='.7'/%3E%3Ccircle cx='214' cy='12' r='1.2' fill-opacity='.8'/%3E %3Ccircle cx='286' cy='20' r='.9' fill-opacity='.6'/%3E%3Ccircle cx='318' cy='10' r='1.1' fill-opacity='.8'/%3E %3Ccircle cx='402' cy='16' r='1' fill-opacity='.7'/%3E%3Ccircle cx='444' cy='28' r='.9' fill-opacity='.6'/%3E %3Ccircle cx='476' cy='12' r='1.2' fill-opacity='.8'/%3E%3Ccircle cx='538' cy='22' r='1' fill-opacity='.7'/%3E %3Cpath d='M170 14 l1.4 3.6 3.6 1.4 -3.6 1.4 -1.4 3.6 -1.4 -3.6 -3.6 -1.4 3.6 -1.4 z' fill-opacity='.85'/%3E %3Cpath d='M372 12 l1.3 3.2 3.2 1.3 -3.2 1.3 -1.3 3.2 -1.3 -3.2 -3.2 -1.3 3.2 -1.3 z' fill-opacity='.85'/%3E %3Cpath d='M60 18 l1.1 2.7 2.7 1.1 -2.7 1.1 -1.1 2.7 -1.1 -2.7 -2.7 -1.1 2.7 -1.1 z' fill-opacity='.8'/%3E %3C/g%3E%3C/svg%3E") repeat-x left center / auto 100%,
+    linear-gradient(100deg, #08122c 0%, #12245a 48%, #0a1736 100%);
+  border-bottom: 1px solid rgba(242, 177, 52, 0.4);
+  backdrop-filter: none;
+}
+.site-header .brand-logo {
+  border-radius: 0;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 12%, #000 88%, transparent 100%);
+}
+.site-header .main-nav a.active { color: #f2b134; }
+.site-header .dropdown { background: #101e45; color: #ececec; border-color: rgba(160, 185, 235, 0.3); }
+.site-header .dropdown a, .site-header .dropdown button { color: #ececec; }
+.site-header .dropdown a:hover, .site-header .dropdown button:hover { background: rgba(255, 255, 255, 0.12); }
+.site-header .dropdown-user { color: #b9c6e6; border-color: rgba(160, 185, 235, 0.28); }
+.site-header .lang-dropdown button.active { color: #f2b134; background: rgba(242, 177, 52, 0.14); }
+@media (max-width: 860px) { .site-header .main-nav { background: #0d1a3e; border-color: rgba(160, 185, 235, 0.3); } }
+
+/* Mục "Tác giả" — đặc quyền, nổi bật */
+.site-header .main-nav a.nav-author,
+.site-header .main-nav a.nav-author.active {
+  color: #1a1204;
+  background: linear-gradient(135deg, #ffd977, #f2b134 55%, #d97706);
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 0 16px rgba(242, 177, 52, 0.5);
+}
+.main-nav a.nav-author::after { display: none; }
+.main-nav a.nav-author:hover { filter: brightness(1.08); }
+
+/* ---------- Cộng đồng: thông báo, hub, thể loại ---------- */
+.community-notice {
+  font-size: 13px;
+  color: var(--text-muted);
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 9px 14px;
+  margin: 10px 0 0;
+  line-height: 1.5;
+}
+.hub-section { margin-top: 34px; }
+.hub-desc { color: var(--text-muted); font-size: 13.5px; margin: 0 0 14px; }
+.genre-chips { display: inline-flex; flex-wrap: wrap; gap: 5px; }
+.genre-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  background: rgba(217, 119, 6, 0.12);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  border-radius: 999px;
+  padding: 2px 9px;
+}
+.genre-chip.pick { cursor: pointer; font-size: 12px; padding: 5px 13px; background: transparent; color: var(--text-muted); border-color: var(--border); }
+.genre-chip.pick.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.genre-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+.story-cover.has-img { padding: 0; background: var(--bg-elevated); }
+.story-cover.has-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.story-card-body .genre-chips { margin-bottom: 4px; }
+.rank-cover-wrap { width: 56px; }
+.rank-cover-wrap .story-cover { font-size: 8px; padding: 4px; border-radius: 4px; }
+
+/* ---------- Tác giả: quyền lợi, hợp đồng, bìa ---------- */
+.benefits-card { max-width: 720px; margin: 16px 0; border-color: rgba(242, 177, 52, 0.45); background: linear-gradient(135deg, rgba(242, 177, 52, 0.08), transparent); }
+.benefit-list { margin: 0; padding-left: 18px; line-height: 1.9; font-size: 14px; color: var(--text-muted); }
+.soon-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-faint); border: 1px solid var(--border); border-radius: 999px; padding: 1px 7px; margin-left: 6px; }
+.contract-box { white-space: pre-line; font-size: 13px; line-height: 1.7; color: var(--text-muted); background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; max-height: 190px; overflow-y: auto; margin-bottom: 12px; }
+.author-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-bottom: 14px; }
+.stat-card.income .stat-value { color: var(--accent); }
+.story-form-grid { display: grid; grid-template-columns: 170px 1fr; gap: 20px; }
+.cover-upload { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.cover-preview { aspect-ratio: 3 / 4; background: var(--bg-elevated); border: 1px dashed var(--border); border-radius: 10px; overflow: hidden; display: flex; align-items: center; justify-content: center; color: var(--text-faint); font-size: 12px; text-align: center; }
+.cover-preview img { width: 100%; height: 100%; object-fit: cover; }
+.story-manager-head { display: flex; gap: 12px; align-items: center; }
+.story-manager-cover { width: 40px; height: 54px; object-fit: cover; border-radius: 4px; }
+@media (max-width: 640px) { .story-form-grid { grid-template-columns: 1fr; } .cover-upload { max-width: 170px; } }
+
+/* ---------- Znit + Hộp thư ---------- */
+.znit-icon { display: inline-flex; vertical-align: middle; }
+.rewards-balance { display: flex; align-items: center; gap: 10px; }
+.znit-tagline { margin: 6px 0 0; font-size: 13px; font-style: italic; color: var(--text-muted); }
+.mail-list { display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.mail-item { background: var(--card); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.mail-item.unread { border-left: 3px solid var(--accent); }
+.mail-head { width: 100%; text-align: left; background: none; border: none; color: var(--text); padding: 12px 16px; display: flex; flex-direction: column; gap: 2px; }
+.mail-item.unread .mail-head strong::before { content: "● "; color: var(--accent); }
+.mail-body { white-space: pre-line; padding: 4px 16px 16px; font-size: 14px; line-height: 1.7; color: var(--text-muted); border-top: 1px solid var(--border); }

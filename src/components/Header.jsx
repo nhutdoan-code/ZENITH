@@ -11,7 +11,7 @@ export default function Header({ onOpenAI }) {
   const { theme, toggleTheme } = useTheme();
   const { lang, setLang, t } = useLang();
   const { count } = useCart();
-  const { currentUser, logout, isAdmin } = useAuth();
+  const { currentUser, logout, isAdmin, isAuthor } = useAuth();
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [langMenuOpen, setLangMenuOpen] = useState(false);
@@ -66,6 +66,15 @@ export default function Header({ onOpenAI }) {
           <NavLink to="/stories" onClick={() => setMobileOpen(false)}>
             {t("nav_stories")}
           </NavLink>
+          {isAuthor && (
+            <NavLink
+              to="/author"
+              onClick={() => setMobileOpen(false)}
+              className={({ isActive }) => `nav-author${isActive ? " active" : ""}`}
+            >
+              ✦ {t("nav_author")}
+            </NavLink>
+          )}
           {isAdmin && (
             <NavLink to="/admin" onClick={() => setMobileOpen(false)}>
               {t("nav_admin")}

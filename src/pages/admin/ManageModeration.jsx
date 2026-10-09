@@ -3,16 +3,32 @@ import { useAuth } from "../../context/AuthContext";
 import { useStories } from "../../context/StoriesContext";
 import { useLang } from "../../context/LangContext";
 import { useToast } from "../../context/ToastContext";
+import { useMail } from "../../context/MailContext";
+import { composeMail } from "../../utils/mailTemplates";
 
 export default function ManageModeration() {
   const { users, setAuthorStatus } = useAuth();
   const { chapters, stories, moderateChapter } = useStories();
   const { t } = useLang();
   const { showToast } = useToast();
+  const { sendMail } = useMail();
   const [reasons, setReasons] = useState({});
   const [open, setOpen] = useState(null);
 
   const pendingAuthors = users.filter((u) => u.authorStatus === "pending");
+
+  // Gửi email (mô phỏng) tới email liên hệ của người đăng ký, theo ngôn ngữ họ dùng khi đăng ký
+  const decide = (u, status) => {
+    setAuthorStatus(u.id, status);
+    const p = u.authorProfile || {};
+    const mail = composeMail(p.lang || "vi", status === "approved" ? "approved" : "rejected", {
+      name: p.fullName || u.name,
+      pen: u.penName,
+      site: "Zenith Books",
+    });
+    sendMail({ userId: u.id, to: p.contactEmail || u.email, ...mail });
+    showToast("✓");
+  };
   const pendingChapters = chapters.filter((c) => c.status === "pending");
 
   return (
@@ -24,19 +40,23 @@ export default function ManageModeration() {
         <p className="empty-note">{t("mod_none")}</p>
       ) : (
         <table className="admin-table">
-          <thead><tr><th>{t("admin_customer")}</th><th>{t("au_pen_name")}</th><th>{t("admin_joined")}</th><th></th></tr></thead>
+          <thead><tr><th>{t("full_name")}</th><th>{t("date_of_birth")}</th><th>{t("phone")} / {t("au_contact_email")}</th><th>{t("au_pen_name")}</th><th></th></tr></thead>
           <tbody>
-            {pendingAuthors.map((u) => (
-              <tr key={u.id}>
-                <td>{u.name}<div className="admin-book-author">{u.email}</div></td>
-                <td>{u.penName}</td>
-                <td>{u.authorAgreedAt ? new Date(u.authorAgreedAt).toLocaleDateString() : "—"}</td>
-                <td className="admin-actions">
-                  <button className="btn btn-primary btn-sm" onClick={() => { setAuthorStatus(u.id, "approved"); showToast("✓"); }}>{t("mod_approve")}</button>
-                  <button className="btn btn-danger btn-sm" onClick={() => setAuthorStatus(u.id, "rejected")}>{t("mod_reject")}</button>
-                </td>
-              </tr>
-            ))}
+            {pendingAuthors.map((u) => {
+              const p = u.authorProfile || {};
+              return (
+                <tr key={u.id}>
+                  <td>{p.fullName || u.name}<div className="admin-book-author">{u.email}</div></td>
+                  <td>{p.dob || "—"}</td>
+                  <td>{p.phone || "—"}<div className="admin-book-author">{p.contactEmail || "—"}</div></td>
+                  <td>{u.penName}</td>
+                  <td className="admin-actions">
+                    <button className="btn btn-primary btn-sm" onClick={() => decide(u, "approved")}>{t("mod_approve")}</button>
+                    <button className="btn btn-danger btn-sm" onClick={() => decide(u, "rejected")}>{t("mod_reject")}</button>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

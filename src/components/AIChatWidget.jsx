@@ -36,8 +36,8 @@ export default function AIChatWidget() {
         type: "text",
         text:
           lang === "vi"
-            ? "Xin chào! Mình là Zeno — trợ lý ảo của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm."
-            : "Hi! I'm Zeno, Zenith Books' assistant. I can help you find books, track orders, or guide you through shopping.",
+            ? "Xin chào! Mình là Zeni — trợ lý ảo của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm."
+            : "Hi! I'm Zeni, Zenith Books' assistant. I can help you find books, track orders, or guide you through shopping.",
       },
     },
   ]);
@@ -77,7 +77,7 @@ export default function AIChatWidget() {
           <div className="ai-chat-header">
             <div className="ai-chat-avatar"><SunMascot size={34} /></div>
             <div>
-              <strong>Zeno</strong>
+              <strong>Zeni</strong>
               <p>{lang === "vi" ? "Trợ lý Zenith Books" : "Zenith Books assistant"}</p>
             </div>
             <button className="modal-close ai-chat-close" onClick={() => setOpen(false)}>
@@ -116,7 +116,7 @@ export default function AIChatWidget() {
             <input
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={lang === "vi" ? "Nhắn cho Zeno..." : "Message Zeno..."}
+              placeholder={lang === "vi" ? "Nhắn cho Zeni..." : "Message Zeni..."}
             />
             <button type="submit" disabled={!input.trim()}>
               ➤
@@ -128,7 +128,7 @@ export default function AIChatWidget() {
       <button
         className="ai-fab"
         onClick={() => setOpen((o) => !o)}
-        aria-label="Zeno AI assistant"
+        aria-label="Zeni AI assistant"
       >
         {open ? "×" : <SunMascot size={46} />}
       </button>
