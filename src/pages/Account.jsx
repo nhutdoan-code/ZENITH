@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useOrders } from "../context/OrdersContext";
 import { useReviews } from "../context/ReviewsContext";
@@ -10,15 +10,21 @@ import { useToast } from "../context/ToastContext";
 import BookCard from "../components/BookCard";
 import ReviewFormModal from "../components/ReviewFormModal";
 import { formatVND } from "../utils/helpers";
-import { usePoints, tierOf, TIERS, FRAMES, VOUCHER_REWARDS } from "../context/PointsContext";
+import { usePoints, tierOf, TIERS, FRAMES, VOUCHER_REWARDS, normalizeFrame } from "../context/PointsContext";
+import { FAQ_ITEMS, FAQ_GROUPS } from "../data/faq";
+import CheckinPanel from "../components/CheckinPanel";
+import UserAvatar from "../components/UserAvatar";
+import FaqHint from "../components/FaqHint";
 import { useMail } from "../context/MailContext";
 import ZnitIcon from "../components/ZnitIcon";
 
-const TABS = ["info", "wishlist", "addresses", "orders", "rewards", "mail", "settings"];
+const TABS = ["info", "wishlist", "addresses", "orders", "rewards", "mail", "faq", "settings"];
 
 export default function Account() {
   const { t } = useLang();
-  const [tab, setTab] = useState("info");
+  const [params] = useSearchParams();
+  const initial = params.get("tab");
+  const [tab, setTab] = useState(TABS.includes(initial) ? initial : "info");
 
   return (
     <div className="container account-page">
@@ -42,6 +48,7 @@ export default function Account() {
       {tab === "orders" && <OrdersTab />}
       {tab === "rewards" && <RewardsTab />}
       {tab === "mail" && <MailTab />}
+      {tab === "faq" && <FaqTab openGroup={params.get("open")} />}
       {tab === "settings" && <SettingsTab />}
     </div>
   );
@@ -57,7 +64,6 @@ function ProfileTab() {
   const { showToast } = useToast();
   const fileRef = useRef(null);
   const { profileOf, lifetimeOf } = usePoints();
-  const frame = profileOf(currentUser.id).frame;
   const tier = tierOf(lifetimeOf(currentUser.id));
   const [form, setForm] = useState({
     name: currentUser.name,
@@ -90,12 +96,8 @@ function ProfileTab() {
     <div className="account-card profile-card-wide">
       <div className="profile-layout">
         <div className="profile-side">
-          <div className={`profile-avatar profile-avatar-lg frame-${frame}`} onClick={() => fileRef.current.click()}>
-            {currentUser.avatar ? (
-              <img src={currentUser.avatar} alt={currentUser.name} />
-            ) : (
-              <span>{currentUser.name.slice(0, 1).toUpperCase()}</span>
-            )}
+          <div className="profile-avatar-wrap" onClick={() => fileRef.current.click()}>
+            <UserAvatar user={currentUser} size={136} />
             <div className="profile-avatar-overlay">✎</div>
           </div>
           <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current.click()}>
@@ -522,12 +524,11 @@ function SecuritySection() {
 }
 
 // ----------------------------------------------------------------------
-// Điểm thưởng — chỉ dùng trong website (khung avatar, huy hiệu, voucher).
-// Không nạp tiền để mua điểm, không đổi ra tiền mặt.
+// Znit — chỉ dùng trong website. Quy tắc chi tiết nằm ở tab "Câu hỏi thường gặp".
 // ----------------------------------------------------------------------
 function RewardsTab() {
   const { currentUser } = useAuth();
-  const { balanceOf, lifetimeOf, profileOf, entriesOf, buyFrame, equipFrame, redeemVoucher } = usePoints();
+  const { balanceOf, lifetimeOf, profileOf, entriesOf, buyFrame, equipFrame, redeemVoucher, frameUnlocked } = usePoints();
   const { t, lang } = useLang();
   const { showToast } = useToast();
   const uidv = currentUser.id;
@@ -541,6 +542,33 @@ function RewardsTab() {
   const report = (res, okMsg) => {
     if (res.ok) showToast(okMsg);
     else if (res.error) showToast(t(res.error));
+  };
+
+  const FrameCard = ({ f }) => {
+    const unlocked = frameUnlocked(uidv, f);
+    const equipped = prof.frame === f.id;
+    const tierDef = f.kind === "tier" ? TIERS.find((x) => x.id === f.tier) : null;
+    return (
+      <div className={`frame-card ${unlocked ? "" : "locked"}`}>
+        <span className={`uavatar frame-${f.id}`} style={{ width: 64, height: 64 }}>
+          <span className="uavatar-inner">
+            {currentUser.avatar ? <img src={currentUser.avatar} alt="" /> : <span>{currentUser.name.slice(0, 1).toUpperCase()}</span>}
+          </span>
+        </span>
+        <strong>{t(`frame_${f.id}`)}</strong>
+        {unlocked ? (
+          <button className="btn btn-ghost btn-sm" disabled={equipped} onClick={() => equipFrame(f.id)}>
+            {equipped ? t("rw_equipped") : t("rw_equip")}
+          </button>
+        ) : f.kind === "tier" ? (
+          <span className="text-muted-sm">🔒 {t("rw_frames_locked").replace("{tier}", t(`tier_${tierDef.id}`))}</span>
+        ) : (
+          <button className="btn btn-outline btn-sm" onClick={() => report(buyFrame(f.id), "✓")}>
+            {f.cost.toLocaleString()} · {t("rw_buy")}
+          </button>
+        )}
+      </div>
+    );
   };
 
   return (
@@ -558,46 +586,22 @@ function RewardsTab() {
           </div>
           <span className="text-muted-sm">
             {nextTier
-              ? t("rw_next_tier").replace("{n}", nextTier.min - lifetime).replace("{tier}", t(`tier_${nextTier.id}`))
+              ? t("rw_next_tier").replace("{n}", (nextTier.min - lifetime).toLocaleString()).replace("{tier}", t(`tier_${nextTier.id}`))
               : t("rw_max_tier")}
           </span>
         </div>
       </div>
-      <p className="admin-notice">🔒 {t("rw_notice")}</p>
+      <FaqHint textKey="rw_faq_hint" open="znit" />
 
-      <div className="settings-card" style={{ maxWidth: "none", marginBottom: 16 }}>
-        <h3 className="settings-header">{t("rw_earn_title")}</h3>
-        <ul className="earn-list">
-          <li>{t("rw_earn_read")}</li>
-          <li>{t("rw_earn_comment")}</li>
-          <li>{t("rw_earn_review")}</li>
-          <li>{t("rw_earn_author")}</li>
-        </ul>
-      </div>
+      <h3 style={{ marginTop: 22 }}>☀ {t("checkin_title")}</h3>
+      <div className="account-card"><CheckinPanel /></div>
 
-      <h3>{t("rw_shop_frames")}</h3>
-      <div className="frame-grid">
-        {FRAMES.map((f) => {
-          const owned = f.id === "none" || prof.ownedFrames.includes(f.id);
-          return (
-            <div key={f.id} className="frame-card">
-              <span className={`uavatar frame-${f.id}`} style={{ width: 64, height: 64 }}>
-                <span className="uavatar-inner"><span>{currentUser.name.slice(0, 1).toUpperCase()}</span></span>
-              </span>
-              <strong>{t(`frame_${f.id}`)}</strong>
-              {owned ? (
-                <button className="btn btn-ghost btn-sm" disabled={prof.frame === f.id} onClick={() => equipFrame(f.id)}>
-                  {prof.frame === f.id ? t("rw_equipped") : t("rw_equip")}
-                </button>
-              ) : (
-                <button className="btn btn-outline btn-sm" onClick={() => report(buyFrame(f.id), "✓")}>
-                  {f.cost} · {t("rw_buy")}
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
+      <h3>{t("rw_frames_default")}</h3>
+      <div className="frame-grid">{FRAMES.filter((f) => f.kind === "default").map((f) => <FrameCard key={f.id} f={f} />)}</div>
+      <h3 style={{ marginTop: 22 }}>{t("rw_frames_tier")}</h3>
+      <div className="frame-grid">{FRAMES.filter((f) => f.kind === "tier").map((f) => <FrameCard key={f.id} f={f} />)}</div>
+      <h3 style={{ marginTop: 22 }}>{t("rw_frames_buy")}</h3>
+      <div className="frame-grid">{FRAMES.filter((f) => f.kind === "shop").map((f) => <FrameCard key={f.id} f={f} />)}</div>
 
       <h3 style={{ marginTop: 24 }}>{t("rw_shop_vouchers")}</h3>
       <div className="frame-grid">
@@ -606,14 +610,14 @@ function RewardsTab() {
             <span style={{ fontSize: 30 }}>🎟️</span>
             <strong>{t(v.labelKey)}</strong>
             <button className="btn btn-outline btn-sm" onClick={() => report(redeemVoucher(v.id), "✓")}>
-              {v.cost} · {t("rw_buy")}
+              {v.cost.toLocaleString()} · {t("rw_buy")}
             </button>
           </div>
         ))}
       </div>
 
       {prof.vouchers.length > 0 && (
-        <div className="settings-card" style={{ maxWidth: "none", marginTop: 16 }}>
+        <div className="settings-card" style={{ marginTop: 16 }}>
           <h3 className="settings-header">{t("rw_my_vouchers")}</h3>
           {prof.vouchers.map((v) => (
             <div key={v.code} className="settings-row">
@@ -628,7 +632,7 @@ function RewardsTab() {
       {entriesOf(uidv).length === 0 ? (
         <p className="empty-note">—</p>
       ) : (
-        <div className="settings-card" style={{ maxWidth: "none" }}>
+        <div className="settings-card">
           {entriesOf(uidv).slice(0, 10).map((l) => (
             <div key={l.id} className="settings-row">
               <span>
@@ -642,6 +646,31 @@ function RewardsTab() {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// ----------------------------------------------------------------------
+// Câu hỏi thường gặp — nơi tập trung mọi quy tắc tính Znit, độ hot, tác giả, VIP.
+// ----------------------------------------------------------------------
+function FaqTab({ openGroup }) {
+  const { t } = useLang();
+  const idToGroup = Object.fromEntries(FAQ_ITEMS.map((i) => [i.id, i.group]));
+  const wanted = { znit: "znit_what", author: "author_register", community: "community" }[openGroup] || openGroup;
+  return (
+    <div className="faq">
+      <p className="settings-desc">{t("faq_intro")}</p>
+      {FAQ_GROUPS.map((g) => (
+        <div key={g} className="faq-group">
+          <h3>{t(`faq_g_${g}`)}</h3>
+          {FAQ_ITEMS.filter((i) => i.group === g).map((i) => (
+            <details key={i.id} className="faq-item" open={i.id === wanted || (openGroup && idToGroup[wanted] === g && openGroup === g)}>
+              <summary>{t(`faq_${i.id}_q`)}</summary>
+              <div className="faq-answer">{t(`faq_${i.id}_a`)}</div>
+            </details>
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

@@ -1,9 +1,23 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.6.0";
+export const APP_VERSION = "1.7.0";
 
 export const CHANGELOG = [
+  {
+    version: "1.7.0",
+    date: "2026-08-29",
+    notes: [
+      "Lưu trữ thật: thêm máy chủ Node + SQLite (thư mục server/); khi chạy, toàn bộ dữ liệu vào cơ sở dữ liệu và dùng chung giữa các trình duyệt; không có máy chủ thì app tự về chế độ offline (chân trang hiển thị trạng thái)",
+      "Znit thay cho đ: bỏ mọi hiển thị tiền ước tính; tác giả nhận Znit (chương duyệt, độ hot, chương VIP). Quy đổi tiền sẽ làm ở mục tính tiền cho tác giả sau",
+      "Chương VIP: tác giả bật VIP + đặt giá Znit; độc giả xem quảng cáo 5 giây (mô phỏng) hoặc mở vĩnh viễn bằng Znit (chuyển cho tác giả 1:1)",
+      "Điểm danh hằng ngày 7 ngày (50→350 Znit, đặt lại 0:00); mua hàng tặng Znit bằng 1% giá trị hàng (không tính ship)",
+      "Độ hot: mỗi lần vào chương +1, không giới hạn; tác giả nhận 1 Znit/hot (trần 300/ngày)",
+      "Khung avatar: khung mặc định, khung đặc quyền theo hạng (Bạc/Vàng/Kim Cương), khung đổi bằng Znit; cân lại giá Znit cho phù hợp điểm danh",
+      "Mục Câu hỏi thường gặp trong tài khoản thay cho các chú thích dài; trợ lý đổi tên Zeni, hướng dẫn đăng ký/viết truyện và trả lời nhanh FAQ",
+      "Thiết kế lại nền header (mây xoáy, dải vàng, mặt trời – mặt trăng) và cân đối lại bố cục các trang danh sách/tài khoản",
+    ],
+  },
   {
     version: "1.6.0",
     date: "2026-08-28",

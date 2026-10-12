@@ -3,6 +3,14 @@
 // Không gọi API ngoài — mọi thứ chạy phía client, phù hợp với kiến trúc "lưu trong JS".
 
 import { recommendBooks } from "./aiRecommend";
+import { findFaq, normalizeText } from "../data/faq";
+import translations from "../data/translations";
+
+const tt = (lang, key) => (translations[lang] || translations.en)[key] ?? translations.en[key] ?? key;
+const AUTHOR_INTENT = [
+  "dang ky tac gia", "lam tac gia", "tro thanh tac gia", "become author", "become an author", "viet truyen",
+  "dang truyen", "dang chuong", "sang tac", "write story", "write a story", "publish story", "upload story", "dang bai",
+];
 
 const GREETING_WORDS = ["chào", "hi", "hello", "alo", "xin chào"];
 const THANK_WORDS = ["cảm ơn", "cám ơn", "thanks", "thank you"];
@@ -46,8 +54,8 @@ export function generateReply({ text, lang, currentUser, orders, books }) {
       type: "text",
       text:
         lang === "vi"
-          ? `Chào bạn! Mình là Zeno — trợ lý của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm. Bạn cần gì nào?`
-          : `Hi there! I'm Zeno, your Zenith Books assistant. I can help you find books, track orders, or guide you through shopping. What do you need?`,
+          ? `Chào bạn! Mình là Zeni — trợ lý của Zenith Books. Mình có thể giúp bạn tìm sách, theo dõi đơn hàng, hoặc hướng dẫn mua sắm. Bạn cần gì nào?`
+          : `Hi there! I'm Zeni, your Zenith Books assistant. I can help you find books, track orders, or guide you through shopping. What do you need?`,
     };
   }
 
@@ -55,6 +63,31 @@ export function generateReply({ text, lang, currentUser, orders, books }) {
     return {
       type: "text",
       text: lang === "vi" ? "Không có gì đâu, chúc bạn đọc sách vui vẻ! 📖" : "You're welcome — happy reading! 📖",
+    };
+  }
+
+  const norm = normalizeText(raw);
+
+  // 1b) Đăng ký làm tác giả / cách viết & đăng truyện — hướng dẫn theo trạng thái của chính người dùng
+  if (AUTHOR_INTENT.some((k) => norm.includes(k))) {
+    const status = currentUser?.authorStatus || "none";
+    const faqLink = { to: "/account?tab=faq&open=author", label: tt(lang, "tab_faq") };
+    if (!currentUser) {
+      return { type: "text", text: tt(lang, "chat_author_guest"), links: [{ to: "/login", label: tt(lang, "login") }, { to: "/register", label: tt(lang, "register") }, faqLink] };
+    }
+    if (status === "approved") return { type: "text", text: tt(lang, "chat_write_steps"), links: [{ to: "/author", label: tt(lang, "au_menu") }, faqLink] };
+    if (status === "pending") return { type: "text", text: tt(lang, "chat_author_pending"), links: [{ to: "/account?tab=mail", label: tt(lang, "tab_mail") }, faqLink] };
+    return { type: "text", text: tt(lang, "chat_author_apply"), links: [{ to: "/author", label: tt(lang, "au_menu") }, faqLink] };
+  }
+
+  // 1c) Câu hỏi thường gặp (Znit, điểm danh, độ hot, VIP, thu nhập tác giả, lưu trữ dữ liệu...)
+  const faq = findFaq(raw);
+  if (faq) {
+    return {
+      type: "faq",
+      q: tt(lang, `faq_${faq.id}_q`),
+      a: tt(lang, `faq_${faq.id}_a`),
+      links: [{ to: `/account?tab=faq&open=${faq.group}`, label: tt(lang, "tab_faq") }],
     };
   }
 

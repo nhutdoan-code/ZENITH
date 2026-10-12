@@ -1,13 +1,14 @@
 {
   "name": "zenith-books",
   "private": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "server": "npm --prefix server start"
   },
   "dependencies": {
     "react": "^19.2.7",

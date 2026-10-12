@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { useStories, GENRES, MAX_GENRES, HOT_VND } from "../context/StoriesContext";
+import { useStories, GENRES, MAX_GENRES, VIP_MIN_PRICE, VIP_MAX_PRICE, VIP_DEFAULT_PRICE } from "../context/StoriesContext";
+import FaqHint from "../components/FaqHint";
+import ZnitIcon from "../components/ZnitIcon";
 import { useMail } from "../context/MailContext";
 import { useLang } from "../context/LangContext";
 import { useToast } from "../context/ToastContext";
 import { composeMail } from "../utils/mailTemplates";
-import { ageOf, formatVND, resizeImage } from "../utils/helpers";
+import { ageOf, resizeImage } from "../utils/helpers";
 import { GenreChips } from "./Stories";
 
 export default function AuthorDashboard() {
@@ -18,25 +20,8 @@ export default function AuthorDashboard() {
     <div className="container account-page">
       <p className="eyebrow">{t("au_menu")}</p>
       <h1>{t("au_title")}</h1>
-      <p className="community-notice">ℹ️ {t("st_notice")}</p>
-      <Benefits />
+      <FaqHint textKey="au_faq_hint" open="author" />
       {status === "approved" ? <Dashboard /> : <Apply status={status} />}
-    </div>
-  );
-}
-
-// ---- Quyền lợi & phần thưởng của tác giả ----
-function Benefits() {
-  const { t } = useLang();
-  return (
-    <div className="settings-card benefits-card">
-      <h3 className="settings-header">✦ {t("au_benefits_title")}</h3>
-      <ul className="benefit-list">
-        <li>{t("au_benefit_znit")}</li>
-        <li>{t("au_benefit_hot")}</li>
-        <li>{t("au_benefit_vip")} <span className="soon-tag">{t("au_soon")}</span></li>
-        <li>{t("au_benefit_award")} <span className="soon-tag">{t("au_soon")}</span></li>
-      </ul>
     </div>
   );
 }
@@ -206,7 +191,7 @@ function StoryForm({ initial, submitLabel, onSubmit, onCancel }) {
 
 function Dashboard() {
   const { currentUser } = useAuth();
-  const { storiesOfAuthor, approvedChapters, storyLikeTotal, followerCount, createStory, allChapters, authorHot } = useStories();
+  const { storiesOfAuthor, approvedChapters, storyLikeTotal, followerCount, createStory, allChapters, authorHot, hotZnitOf } = useStories();
   const { t } = useLang();
   const { showToast } = useToast();
   const [showForm, setShowForm] = useState(false);
@@ -225,13 +210,12 @@ function Dashboard() {
       <div className="stat-grid author-stats">
         <div className="stat-card"><span className="stat-value">🔥 {hotTotal.toLocaleString()}</span><span className="stat-label">{t("au_stat_hot")}</span></div>
         <div className="stat-card"><span className="stat-value">{hotMonth.toLocaleString()}</span><span className="stat-label">{t("au_stat_hot_month")}</span></div>
-        <div className="stat-card income"><span className="stat-value">{formatVND(hotTotal * HOT_VND)}</span><span className="stat-label">{t("au_stat_income")}</span></div>
+        <div className="stat-card income"><span className="stat-value"><ZnitIcon size={22} /> {hotZnitOf(currentUser.id).toLocaleString()}</span><span className="stat-label">{t("au_stat_income")}</span></div>
         <div className="stat-card"><span className="stat-value">{totalChars.toLocaleString()}</span><span className="stat-label">{t("au_stat_chars")}</span></div>
         <div className="stat-card"><span className="stat-value">{totalLikes}</span><span className="stat-label">{t("au_stat_likes")}</span></div>
         <div className="stat-card"><span className="stat-value">{followerCount(currentUser.id)}</span><span className="stat-label">{t("au_stat_followers")}</span></div>
         <div className="stat-card"><span className="stat-value">{totalApproved}</span><span className="stat-label">{t("au_stat_chapters")}</span></div>
       </div>
-      <p className="admin-notice">ℹ️ {t("au_income_note")}</p>
 
       <div className="admin-page-head">
         <h2>{t("au_my_stories")}</h2>
@@ -255,16 +239,16 @@ function Dashboard() {
 }
 
 function StoryManager({ story, chapters }) {
-  const { addChapter, resubmitChapter, updateStory, hotOf } = useStories();
+  const { addChapter, resubmitChapter, updateStory, hotOf, setChapterVip } = useStories();
   const { t } = useLang();
   const { showToast } = useToast();
   const [editing, setEditing] = useState(null);
   const [editStory, setEditStory] = useState(false);
-  const [form, setForm] = useState({ title: "", content: "" });
+  const [form, setForm] = useState({ title: "", content: "", vip: false, vipPrice: VIP_DEFAULT_PRICE });
 
   const open = (ch) => {
     setEditing(ch || {});
-    setForm(ch ? { title: ch.title, content: ch.content } : { title: "", content: "" });
+    setForm(ch ? { title: ch.title, content: ch.content, vip: !!ch.vip, vipPrice: ch.vipPrice || VIP_DEFAULT_PRICE } : { title: "", content: "", vip: false, vipPrice: VIP_DEFAULT_PRICE });
   };
   const submit = (e) => {
     e.preventDefault();
@@ -312,6 +296,21 @@ function StoryManager({ story, chapters }) {
                 )}
               </span>
               <span className="admin-actions">
+                <label className="vip-toggle" title={t("au_vip_toggle")}>
+                  <input type="checkbox" checked={!!c.vip} onChange={(e) => setChapterVip(c.id, e.target.checked, c.vipPrice)} />
+                  VIP
+                </label>
+                {c.vip && (
+                  <input
+                    type="number"
+                    className="vip-price-input"
+                    min={VIP_MIN_PRICE}
+                    max={VIP_MAX_PRICE}
+                    value={c.vipPrice}
+                    onChange={(e) => setChapterVip(c.id, true, e.target.value)}
+                    title={t("au_vip_price")}
+                  />
+                )}
                 <span className={`status-badge ch-${c.status}`}>{t(`ch_status_${c.status}`)}</span>
                 {c.status === "rejected" && (
                   <button className="btn btn-ghost btn-sm" onClick={() => open(c)}>{t("au_edit_resubmit")}</button>
@@ -331,6 +330,18 @@ function StoryManager({ story, chapters }) {
           <div className="form-field">
             <label>{t("au_chapter_content")} ({form.content.trim().length} {t("st_chars")})</label>
             <textarea rows={10} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} required />
+          </div>
+          <div className="vip-form-row">
+            <label className="checkbox-row" style={{ margin: 0 }}>
+              <input type="checkbox" checked={form.vip} onChange={(e) => setForm({ ...form, vip: e.target.checked })} />
+              {t("au_vip_toggle")}
+            </label>
+            {form.vip && (
+              <label className="vip-price-label">
+                {t("au_vip_price")}
+                <input type="number" min={VIP_MIN_PRICE} max={VIP_MAX_PRICE} value={form.vipPrice} onChange={(e) => setForm({ ...form, vipPrice: e.target.value })} />
+              </label>
+            )}
           </div>
           <div className="form-actions">
             <button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>{t("admin_cancel")}</button>

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useLang } from "../context/LangContext";
+import FaqHint from "../components/FaqHint";
 import { useBooks } from "../context/BooksContext";
 import { useFlashSale } from "../context/FlashSaleContext";
 import Countdown from "../components/Countdown";
@@ -90,7 +91,7 @@ export default function Home({ onOpenAI }) {
           <h2>📖 {t("st_hub_ranking")}</h2>
           <Link to="/stories" className="link-more">{t("view_all")} →</Link>
         </div>
-        <p className="community-notice">ℹ️ {t("st_notice")}</p>
+        <FaqHint textKey="st_notice" open="community" />
         <ol className="rank-list">
           {communityTop.map((s, i) => (
             <li key={s.id}>

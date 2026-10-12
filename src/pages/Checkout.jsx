@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useOrders } from "../context/OrdersContext";
 import { useVouchers } from "../context/VouchersContext";
 import { useBooks } from "../context/BooksContext";
+import { usePoints, PURCHASE_VND_PER_ZNIT } from "../context/PointsContext";
 import { useLang } from "../context/LangContext";
 import { formatVND } from "../utils/helpers";
 
@@ -16,6 +17,8 @@ export default function Checkout() {
   const { placeOrder } = useOrders();
   const { validateVoucher, incrementUse } = useVouchers();
   const { decreaseStock } = useBooks();
+  const { earn } = usePoints();
+  const [placedZnit, setPlacedZnit] = useState(0);
   const { t } = useLang();
   const navigate = useNavigate();
 
@@ -115,6 +118,9 @@ export default function Checkout() {
       voucherCode: appliedVoucher?.code || null,
     });
     if (appliedVoucher) incrementUse(appliedVoucher.code);
+    // Mua hàng được tặng Znit = 1% giá trị hàng (không tính phí ship), 100₫ ≈ 1 Znit
+    const bonus = Math.floor((Math.max(0, subtotal - discount) * 0.01) / PURCHASE_VND_PER_ZNIT);
+    if (currentUser && bonus > 0 && earn(currentUser.id, bonus, "purchase", `order:${order.id}`)) setPlacedZnit(bonus);
     decreaseStock(items.map((i) => ({ id: i.id, qty: i.qty })));
     clearCart();
     setPlacedOrder(order);
@@ -126,6 +132,7 @@ export default function Checkout() {
         <div className="success-icon">✓</div>
         <h2>{t("order_success_title")}</h2>
         <p>{t("order_success_desc")}</p>
+        {placedZnit > 0 && <p className="znit-earned">☀ {t("order_znit").replace("{n}", placedZnit)}</p>}
         <p className="order-id-line">
           {t("order_id")}: <strong>{placedOrder.id}</strong>
         </p>

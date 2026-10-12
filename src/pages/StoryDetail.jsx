@@ -1,20 +1,16 @@
-import { useEffect } from "react";
 import { Link, useParams, Navigate } from "react-router-dom";
 import { useStories } from "../context/StoriesContext";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LangContext";
+import FaqHint from "../components/FaqHint";
 import { StoryCover, GenreChips } from "./Stories";
 
 export default function StoryDetail() {
   const { id } = useParams();
-  const { stories, approvedChapters, likeCount, isLiked, toggleLike, isFollowing, toggleFollow, followerCount, hotOf, trackHot } = useStories();
+  const { stories, approvedChapters, likeCount, isLiked, toggleLike, isFollowing, toggleFollow, followerCount, hotOf } = useStories();
   const { currentUser } = useAuth();
   const { t } = useLang();
   const story = stories.find((s) => s.id === id);
-  useEffect(() => {
-    if (story) trackHot(story.id, null, story.authorId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, currentUser?.id]);
   if (!story) return <Navigate to="/stories" replace />;
 
   const chapters = approvedChapters(story.id);
@@ -23,7 +19,7 @@ export default function StoryDetail() {
   return (
     <div className="container story-detail">
       <Link to="/stories" className="reader-back">← {t("st_title")}</Link>
-      <p className="community-notice">ℹ️ {t("st_notice")}</p>
+      <FaqHint textKey="st_notice" open="community" />
       <div className="story-detail-grid">
         <StoryCover story={story} />
         <div>
@@ -64,7 +60,7 @@ export default function StoryDetail() {
               {chapters.map((c) => (
                 <li key={c.id}>
                   <Link to={`/stories/${story.id}/chapter/${c.id}`}>
-                    <span>{c.title}</span>
+                    <span>{c.title} {c.vip && <span className="vip-badge">VIP · {c.vipPrice}</span>}</span>
                     <span className="text-muted-sm">{c.charCount} {t("st_chars")} · ♥ {likeCount("chapter", c.id)}</span>
                   </Link>
                 </li>

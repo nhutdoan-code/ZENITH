@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { useLang } from "../context/LangContext";
 import { APP_VERSION } from "../data/version";
+import { isOnline } from "../utils/storage";
 
 export default function Footer() {
   const { t } = useLang();
@@ -30,6 +31,9 @@ export default function Footer() {
       </div>
       <div className="footer-bottom container">
         <span>© {new Date().getFullYear()} Zenith Books. {t("footer_rights")}</span>
+        <span className={`storage-badge ${isOnline() ? "on" : "off"}`} title={isOnline() ? "" : "Chạy máy chủ: cd server && npm start"}>
+          ● {t(isOnline() ? "storage_online" : "storage_offline")}
+        </span>
         <span className="footer-version">v{APP_VERSION}</span>
       </div>
     </footer>

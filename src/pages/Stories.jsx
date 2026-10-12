@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { useStories, GENRES } from "../context/StoriesContext";
 import { useLang } from "../context/LangContext";
+import FaqHint from "../components/FaqHint";
 import Pagination from "../components/Pagination";
 
 const PAGE_SIZE = 8;
@@ -97,7 +98,7 @@ export default function Stories() {
       <p className="eyebrow">{t("nav_stories")}</p>
       <h1>{t("st_title")}</h1>
       <p className="rankings-sub">{t("st_subtitle")}</p>
-      <p className="community-notice">ℹ️ {t("st_notice")}</p>
+      <FaqHint textKey="st_notice" open="community" />
       <div style={{ margin: "14px 0 6px" }}>
         <Link to="/author" className="btn btn-outline">✎ {t("st_write_cta")}</Link>
       </div>

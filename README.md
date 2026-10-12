@@ -32,6 +32,23 @@ Website bán sách trực tuyến chuyên nghiệp, xây dựng bằng **React +
 
 Bạn cũng có thể tạo tài khoản khách hàng mới ở trang **Đăng ký**.
 
+## 🗄️ Lưu dữ liệu vào cơ sở dữ liệu (máy chủ)
+
+Dữ liệu (tài khoản, sách, đơn hàng, truyện, Znit, hộp thư…) được lưu vào **SQLite** (`server/data/zenith.db`) khi máy chủ chạy:
+
+```bash
+# Terminal 1 — máy chủ dữ liệu (cổng 3001)
+cd server && npm install && npm start
+
+# Terminal 2 — giao diện
+npm install && npm run dev
+```
+
+- Không bật máy chủ → app tự chạy **chế độ offline** (lưu tạm trong trình duyệt); chân trang hiển thị trạng thái kết nối.
+- ⚠️ Máy chủ hiện là **bản demo**: chưa có đăng nhập/phân quyền phía máy chủ và mật khẩu chưa được băm. Cần bổ sung trước khi chạy thật.
+- Email trong Hộp thư là **mô phỏng** (lưu vào DB, chưa gửi ra ngoài).
+- Dữ liệu ghi theo kiểu "bản ghi cuối cùng thắng": nhiều người sửa cùng lúc có thể ghi đè nhau.
+
 ## 🚀 Chạy dự án
 
 ```bash

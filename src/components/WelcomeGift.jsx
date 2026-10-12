@@ -25,6 +25,7 @@ export default function WelcomeGift() {
   const close = () => {
     sessionStorage.setItem(SESSION_KEY, "1");
     setVisible(false);
+    window.dispatchEvent(new Event("zenith-gift-closed"));
   };
 
   if (!visible || books.length === 0) return null;

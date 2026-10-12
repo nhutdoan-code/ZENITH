@@ -3,18 +3,21 @@ import { useAuth } from "./AuthContext";
 import { usePoints } from "./PointsContext";
 import { useMail } from "./MailContext";
 import { composeMail } from "../utils/mailTemplates";
-import { formatVND, loadLS, saveLS, uid } from "../utils/helpers";
+import { loadLS, saveLS, uid } from "../utils/helpers";
+import { HOT_ZNIT_DAILY_CAP } from "./PointsContext";
 
 const StoriesContext = createContext(null);
 
 export const GENRES = ["fantasy", "romance", "mystery", "scifi", "slice", "horror"];
 export const MAX_GENRES = 3;
-export const HOT_VND = 1; // 1 hot = 1₫ (thu nhập ƯỚC TÍNH, chưa phải thanh toán thật)
+export const VIP_MIN_PRICE = 5;
+export const VIP_MAX_PRICE = 100;
+export const VIP_DEFAULT_PRICE = 20;
 
 const NOW = Date.now();
 const DAY = 86400000;
 const dayStr = (d = new Date()) => d.toISOString().slice(0, 10);
-const withChars = (c) => ({ ...c, charCount: c.content.length });
+const withChars = (c) => ({ ...c, charCount: c.content.length, vip: !!c.vip, vipPrice: c.vipPrice || 20 });
 
 const SEED_STORIES = [
   {
@@ -49,17 +52,28 @@ const SEED_CHAPTERS = [
     content: "Tập hồ sơ nằm trên bàn từ sáng, bìa xám, dây buộc đã sờn. Ông Thành nhìn nó đúng như nhìn một người quen cũ mà mình vẫn né tránh.\n\nNgoài cửa sổ, mưa bắt đầu rơi. Ông kéo sợi dây ra." },
 ].map(withChars);
 
+// Độ hot lưu dạng gộp theo (truyện, ngày): { s: storyId, d: "YYYY-MM-DD", n: số lượt vào chương }
 function seedHot() {
   const plan = [["story_seed_1", 46], ["story_seed_2", 21], ["story_seed_3", 9]];
-  const ev = [];
-  plan.forEach(([sid, n]) => {
-    for (let i = 0; i < n; i++) {
-      const d = dayStr(new Date(NOW - DAY * (i % 12)));
-      ev.push({ s: sid, k: `seed_${i}|${d}|s:${sid}`, d, v: `seed_${i}` });
-    }
+  const out = [];
+  plan.forEach(([sid, total]) => {
+    for (let i = 0; i < 12; i++) out.push({ s: sid, d: dayStr(new Date(NOW - DAY * i)), n: Math.max(1, Math.round(total / 12)) });
   });
-  return ev;
+  return out;
 }
+// Chuyển dữ liệu hot cũ (từng sự kiện) sang dạng gộp
+function normalizeHot(list) {
+  if (!Array.isArray(list)) return seedHot();
+  if (!list.some((e) => e.k)) return list;
+  const map = {};
+  list.forEach((e) => { const key = `${e.s}|${e.d}`; map[key] = (map[key] || 0) + 1; });
+  return Object.entries(map).map(([k, n]) => { const [sid, d] = k.split("|"); return { s: sid, d, n }; });
+}
+const mergeHot = (a, b) => {
+  const map = {};
+  [...a, ...b].forEach((e) => { const k = `${e.s}|${e.d}`; map[k] = Math.max(map[k]?.n || 0, e.n); map[k] = { s: e.s, d: e.d, n: map[k] }; });
+  return Object.values(map);
+};
 
 const normalizeStories = (list) =>
   list.map((s) => ({ ...s, genres: s.genres || (s.genre ? [s.genre] : [GENRES[0]]), cover: s.cover || "" }));
@@ -76,14 +90,16 @@ function guestId() {
 
 export function StoriesProvider({ children }) {
   const { currentUser, users } = useAuth();
-  const { earn } = usePoints();
+  const { earn, transfer, ledger } = usePoints();
   const { sendMail } = useMail();
   const [stories, setStories] = useState(() => normalizeStories(mergeSeeds(loadLS("zenith_stories", []), SEED_STORIES)));
   const [chapters, setChapters] = useState(() => mergeSeeds(loadLS("zenith_story_chapters", []), SEED_CHAPTERS));
   const [likes, setLikes] = useState(() => loadLS("zenith_story_likes", []));
   const [comments, setComments] = useState(() => loadLS("zenith_story_comments", []));
   const [follows, setFollows] = useState(() => loadLS("zenith_story_follows", []));
-  const [hot, setHot] = useState(() => loadLS("zenith_story_hot", null) || seedHot());
+  const [hot, setHot] = useState(() => normalizeHot(loadLS("zenith_story_hot", null)));
+  const [reads, setReads] = useState(() => loadLS("zenith_story_reads", {})); // { userId: { storyId: số chương đã vào } }
+  const [unlocks, setUnlocks] = useState(() => loadLS("zenith_story_unlocks", [])); // [{userId, chapterId}] — chương VIP đã mở vĩnh viễn
 
   useEffect(() => saveLS("zenith_stories", stories), [stories]);
   useEffect(() => saveLS("zenith_story_chapters", chapters), [chapters]);
@@ -91,22 +107,28 @@ export function StoriesProvider({ children }) {
   useEffect(() => saveLS("zenith_story_comments", comments), [comments]);
   useEffect(() => saveLS("zenith_story_follows", follows), [follows]);
   useEffect(() => saveLS("zenith_story_hot", hot), [hot]);
+  useEffect(() => saveLS("zenith_story_reads", reads), [reads]);
+  useEffect(() => saveLS("zenith_story_unlocks", unlocks), [unlocks]);
 
-  // Đồng bộ "thời gian thực" giữa các tab: lượt hot mới từ tab khác được gộp vào ngay
+  // Đồng bộ gần "thời gian thực": thay đổi từ tab/trình duyệt khác (qua DB hoặc localStorage) được gộp vào ngay
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key !== "zenith_story_hot" || !e.newValue) return;
-      try {
-        const incoming = JSON.parse(e.newValue);
-        setHot((prev) => {
-          const keys = new Set(prev.map((x) => x.k));
-          const extra = incoming.filter((x) => !keys.has(x.k));
-          return extra.length ? [...prev, ...extra] : prev;
-        });
-      } catch { /* bỏ qua */ }
+      try { setHot((prev) => mergeHot(prev, normalizeHot(JSON.parse(e.newValue)))); } catch { /* bỏ qua */ }
+    };
+    const onSync = (e) => {
+      const k = e.detail.keys;
+      if (k.includes("zenith_story_hot")) setHot((prev) => mergeHot(prev, normalizeHot(loadLS("zenith_story_hot", []))));
+      if (k.includes("zenith_stories")) setStories(normalizeStories(loadLS("zenith_stories", [])));
+      if (k.includes("zenith_story_chapters")) setChapters(loadLS("zenith_story_chapters", []));
+      if (k.includes("zenith_story_likes")) setLikes(loadLS("zenith_story_likes", []));
+      if (k.includes("zenith_story_comments")) setComments(loadLS("zenith_story_comments", []));
+      if (k.includes("zenith_story_follows")) setFollows(loadLS("zenith_story_follows", []));
+      if (k.includes("zenith_story_unlocks")) setUnlocks(loadLS("zenith_story_unlocks", []));
     };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("zenith-sync", onSync);
+    return () => { window.removeEventListener("storage", onStorage); window.removeEventListener("zenith-sync", onSync); };
   }, []);
 
   // ---------- truy vấn ----------
@@ -118,20 +140,30 @@ export function StoriesProvider({ children }) {
   const storiesOfAuthor = (authorId) => stories.filter((s) => s.authorId === authorId);
 
   // ---------- độ hot ----------
+  // Mỗi lần một người vào đọc chương = +1 hot (không giới hạn, thoát ra rồi vào lại vẫn +1).
+  // Lượt của chính tác giả không tính.
   const cutoff = (days) => dayStr(new Date(Date.now() - DAY * (days - 1)));
   const hotOf = (storyId, days = null) =>
-    hot.filter((e) => e.s === storyId && (!days || e.d >= cutoff(days))).length;
+    hot.filter((e) => e.s === storyId && (!days || e.d >= cutoff(days))).reduce((a, e) => a + e.n, 0);
   const authorHot = (authorId, monthPrefix = null) => {
-    const ids = new Set(storiesOfAuthor(authorId).map((s) => s.id));
-    return hot.filter((e) => ids.has(e.s) && (!monthPrefix || e.d.startsWith(monthPrefix))).length;
+    const ids = new Set(storiesOfAuthor(authorId).map((x) => x.id));
+    return hot.filter((e) => ids.has(e.s) && (!monthPrefix || e.d.startsWith(monthPrefix))).reduce((a, e) => a + e.n, 0);
   };
-  // Mỗi người xem chỉ tính 1 hot / mỗi trang (truyện hoặc chương) / ngày; không tính lượt của chính tác giả
-  const trackHot = (storyId, chapterId, authorId) => {
+  const hotZnitOf = (authorId, monthPrefix = null) =>
+    ledger
+      .filter((l) => l.userId === authorId && l.reason === "hot" && (!monthPrefix || l.createdAt.startsWith(monthPrefix)))
+      .reduce((a, l) => a + l.delta, 0);
+  const trackHot = (storyId, authorId) => {
     if (currentUser?.id === authorId) return;
-    const visitor = currentUser?.id || guestId();
     const d = dayStr();
-    const k = `${visitor}|${d}|${chapterId ? `c:${chapterId}` : `s:${storyId}`}`;
-    setHot((prev) => (prev.some((e) => e.k === k) ? prev : [...prev, { s: storyId, k, d, v: visitor }]));
+    setHot((prev) => {
+      const i = prev.findIndex((e) => e.s === storyId && e.d === d);
+      if (i === -1) return [...prev, { s: storyId, d, n: 1 }];
+      return prev.map((e, idx) => (idx === i ? { ...e, n: e.n + 1 } : e));
+    });
+    if (currentUser) setReads((prev) => ({ ...prev, [currentUser.id]: { ...(prev[currentUser.id] || {}), [storyId]: ((prev[currentUser.id] || {})[storyId] || 0) + 1 } }));
+    // Tác giả nhận Znit theo độ hot: 1 hot = 1 Znit (có trần mỗi ngày để chống tài khoản ảo)
+    earn(authorId, 1, "hot", null, HOT_ZNIT_DAILY_CAP);
   };
 
   // ---------- tạo / sửa ----------
@@ -153,13 +185,37 @@ export function StoriesProvider({ children }) {
       )
     );
 
-  const addChapter = (storyId, { title, content }) => {
-    const ch = { id: uid("chap"), storyId, title: title.trim(), content: content.trim(), status: "pending", rejectReason: "", charCount: content.trim().length, createdAt: new Date().toISOString() };
+  const clampPrice = (p) => Math.min(VIP_MAX_PRICE, Math.max(VIP_MIN_PRICE, Number(p) || VIP_DEFAULT_PRICE));
+  const addChapter = (storyId, { title, content, vip = false, vipPrice = VIP_DEFAULT_PRICE }) => {
+    const ch = { id: uid("chap"), storyId, title: title.trim(), content: content.trim(), status: "pending", rejectReason: "", charCount: content.trim().length, createdAt: new Date().toISOString(), vip: !!vip, vipPrice: clampPrice(vipPrice) };
     setChapters((prev) => [...prev, ch]);
     return ch;
   };
-  const resubmitChapter = (id, { title, content }) =>
-    setChapters((prev) => prev.map((c) => c.id === id ? { ...c, title: title.trim(), content: content.trim(), charCount: content.trim().length, status: "pending", rejectReason: "" } : c));
+  const resubmitChapter = (id, { title, content, vip, vipPrice }) =>
+    setChapters((prev) => prev.map((c) => c.id === id ? { ...c, title: title.trim(), content: content.trim(), charCount: content.trim().length, status: "pending", rejectReason: "", vip: vip ?? c.vip, vipPrice: clampPrice(vipPrice ?? c.vipPrice) } : c));
+  // Tác giả bật/tắt VIP và đặt giá (Znit) cho chương của chính mình
+  const setChapterVip = (id, vip, vipPrice) =>
+    setChapters((prev) => prev.map((c) => {
+      if (c.id !== id) return c;
+      const st = stories.find((x) => x.id === c.storyId);
+      if (!st || st.authorId !== currentUser?.id) return c;
+      return { ...c, vip, vipPrice: clampPrice(vipPrice ?? c.vipPrice) };
+    }));
+
+  // ---------- Chương VIP ----------
+  const hasUnlocked = (chapterId) => !!currentUser && unlocks.some((u) => u.userId === currentUser.id && u.chapterId === chapterId);
+  const canReadFree = (chapter, story) =>
+    !chapter.vip || currentUser?.id === story.authorId || currentUser?.role === "admin" || hasUnlocked(chapter.id);
+  // Mở vĩnh viễn bằng Znit — Znit chuyển cho tác giả theo tỉ lệ 1:1
+  const unlockWithZnit = (chapter, story) => {
+    if (!currentUser) return { ok: false, error: "vip_login_needed" };
+    if (hasUnlocked(chapter.id)) return { ok: true };
+    const price = chapter.vipPrice || VIP_DEFAULT_PRICE;
+    const res = transfer(currentUser.id, story.authorId, price, "vip_unlock", "vip_income", `vip:${chapter.id}:${currentUser.id}`);
+    if (!res.ok) return res;
+    setUnlocks((prev) => [...prev, { userId: currentUser.id, chapterId: chapter.id }]);
+    return { ok: true };
+  };
   const moderateChapter = (id, status, reason = "") => {
     const ch = chapters.find((c) => c.id === id);
     setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, status, rejectReason: reason } : c)));
@@ -221,7 +277,7 @@ export function StoriesProvider({ children }) {
       if (type === "story") addAff(byId(id), 3);
       else { const ch = chapters.find((c) => c.id === id); if (ch) addAff(byId(ch.storyId), 3); }
     });
-    hot.filter((e) => e.v === currentUser.id).forEach((e) => addAff(byId(e.s), 1));
+    Object.entries(reads[currentUser.id] || {}).forEach(([sid, n]) => addAff(byId(sid), Math.min(n, 5)));
     const followed = new Set(follows.filter((f) => f.userId === currentUser.id).map((f) => f.authorId));
     stories.filter((s) => followed.has(s.authorId)).forEach((s) => addAff(s, 3));
     if (Object.keys(aff).length === 0) return fallback;
@@ -241,14 +297,18 @@ export function StoriesProvider({ children }) {
     const prevDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
     const myIds = new Set(stories.filter((s) => s.authorId === currentUser.id).map((s) => s.id));
-    const monthHot = hot.filter((e) => myIds.has(e.s) && e.d.startsWith(prevMonth)).length;
+    const monthHot = hot.filter((e) => myIds.has(e.s) && e.d.startsWith(prevMonth)).reduce((a, e) => a + e.n, 0);
     const live = users.find((u) => u.id === currentUser.id);
     const profile = live?.authorProfile || {};
+    const znit = ledger
+      .filter((l) => l.userId === currentUser.id && l.reason === "hot" && l.createdAt.startsWith(prevMonth))
+      .reduce((a, l) => a + l.delta, 0);
     const mail = composeMail(profile.lang || "vi", "stmt", {
       name: profile.fullName || currentUser.name,
       month: `${String(prevDate.getMonth() + 1).padStart(2, "0")}/${prevDate.getFullYear()}`,
       hot: monthHot,
-      amount: formatVND(monthHot * HOT_VND),
+      znit,
+      site: "Zenith Books",
     });
     sendMail({ userId: currentUser.id, to: profile.contactEmail || currentUser.email, ...mail });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -258,7 +318,8 @@ export function StoriesProvider({ children }) {
     <StoriesContext.Provider
       value={{
         stories, chapters, publicStories, storiesOfAuthor, approvedChapters, allChapters,
-        createStory, updateStory, addChapter, resubmitChapter, moderateChapter,
+        createStory, updateStory, addChapter, resubmitChapter, moderateChapter, setChapterVip,
+        hasUnlocked, canReadFree, unlockWithZnit, hotZnitOf,
         isLiked, likeCount, toggleLike, storyLikeTotal,
         isFollowing, followerCount, toggleFollow,
         commentsFor, addComment, markRead,

@@ -10,15 +10,15 @@ import SunMascot from "./SunMascot";
 
 const QUICK_REPLIES_VI = [
   "Gợi ý sách hay",
+  "Cách đăng ký làm tác giả",
+  "Kiếm Znit như thế nào?",
   "Kiểm tra đơn hàng của tôi",
-  "Hướng dẫn cách mua hàng",
-  "Phí vận chuyển bao nhiêu?",
 ];
 const QUICK_REPLIES_EN = [
   "Suggest a good book",
+  "How to become an author",
+  "How do I earn Znit?",
   "Check my order status",
-  "How do I buy something?",
-  "How much is shipping?",
 ];
 
 export default function AIChatWidget() {
@@ -141,7 +141,22 @@ function ChatBubble({ message }) {
   const { t, lang } = useLang();
 
   if (content.type === "text") {
-    return <div className={`chat-bubble ${role}`}>{content.text}</div>;
+    return (
+      <div className={`chat-bubble ${role} ${content.links ? "chat-bubble-rich" : ""}`}>
+        <span className="chat-pre">{content.text}</span>
+        <ChatLinks links={content.links} />
+      </div>
+    );
+  }
+
+  if (content.type === "faq") {
+    return (
+      <div className={`chat-bubble ${role} chat-bubble-rich`}>
+        <strong>{content.q}</strong>
+        <span className="chat-pre">{content.a}</span>
+        <ChatLinks links={content.links} />
+      </div>
+    );
   }
 
   if (content.type === "books") {
@@ -196,4 +211,15 @@ function ChatBubble({ message }) {
   }
 
   return null;
+}
+
+function ChatLinks({ links }) {
+  if (!links || links.length === 0) return null;
+  return (
+    <span className="chat-links">
+      {links.map((l) => (
+        <Link key={l.to + l.label} to={l.to} className="chat-link-btn">{l.label} →</Link>
+      ))}
+    </span>
+  );
 }

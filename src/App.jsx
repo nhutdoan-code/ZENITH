@@ -21,6 +21,7 @@ import Footer from "./components/Footer";
 import AIAssistant from "./components/AIAssistant";
 import AIChatWidget from "./components/AIChatWidget";
 import WelcomeGift from "./components/WelcomeGift";
+import CheckinModal from "./components/CheckinModal";
 import { AdminRoute, RequireAuth } from "./components/ProtectedRoute";
 import { useLang } from "./context/LangContext";
 
@@ -115,6 +116,7 @@ function Shell() {
       <AIAssistant open={aiOpen} onClose={() => setAiOpen(false)} />
       <AIChatWidget />
       <WelcomeGift />
+      <CheckinModal />
     </div>
   );
 }
