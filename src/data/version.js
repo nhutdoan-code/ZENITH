@@ -1,9 +1,21 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.7.0";
+export const APP_VERSION = "1.8.0";
 
 export const CHANGELOG = [
+  {
+    version: "1.8.0",
+    date: "2026-08-30",
+    notes: [
+      "Sách nói (Audiobook): chỉ quản trị viên đăng tải — tên, tác giả, bản quyền, mô tả, ảnh bìa, tối đa 2 phần; trình phát có thanh độ dài tua được, thích & bình luận; giọng đọc AI (chuyển văn bản thành giọng nói) chỉ admin dùng, hoặc tải file thu sẵn lên máy chủ",
+      "Znit hiển thị ngay trên thanh điều hướng (kèm chấm nhắc điểm danh); chưa đăng nhập chỉ hiện 2 nút Đăng nhập / Đăng ký, đăng nhập rồi hiện avatar có khung",
+      "Nền header chuyển động chậm (mây trôi, sao lấp lánh)",
+      "Độ hot tính +1 mỗi lần bắt đầu đọc truyện (chuyển chương không tính thêm)",
+      "Bình luận chương: sửa và xoá (chủ bình luận; tác giả truyện & admin được xoá)",
+      "Rút tiền thật bị khoá, gắn nhãn 'sắp ra mắt'; bỏ thẻ 'Chương đã duyệt' ở dashboard tác giả; bỏ icon ℹ️ ở các chú thích",
+    ],
+  },
   {
     version: "1.7.0",
     date: "2026-08-29",

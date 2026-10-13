@@ -46,6 +46,7 @@ npm install && npm run dev
 
 - Không bật máy chủ → app tự chạy **chế độ offline** (lưu tạm trong trình duyệt); chân trang hiển thị trạng thái kết nối.
 - ⚠️ Máy chủ hiện là **bản demo**: chưa có đăng nhập/phân quyền phía máy chủ và mật khẩu chưa được băm. Cần bổ sung trước khi chạy thật.
+- Sách nói: file âm thanh tải lên được lưu ở `server/data/media/` (cần máy chủ đang chạy). Giọng đọc AI dùng bộ đọc có sẵn của trình duyệt/thiết bị.
 - Email trong Hộp thư là **mô phỏng** (lưu vào DB, chưa gửi ra ngoài).
 - Dữ liệu ghi theo kiểu "bản ghi cuối cùng thắng": nhiều người sửa cùng lúc có thể ghi đè nhau.
 

@@ -5,11 +5,18 @@
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import Database from "better-sqlite3";
 
 const PORT = Number(process.env.PORT) || 3001;
 const dataDir = path.join(import.meta.dirname, "data");
 fs.mkdirSync(dataDir, { recursive: true });
+// Thư mục lưu file âm thanh (sách nói) do quản trị viên tải lên
+const mediaDir = path.join(dataDir, "media");
+fs.mkdirSync(mediaDir, { recursive: true });
+const MIME = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg", ".webm": "audio/webm" };
+const MAX_MEDIA = 80 * 1024 * 1024;
+const MEDIA_RE = /^[a-f0-9-]{36}\.(mp3|m4a|wav|ogg|webm)$/;
 
 const db = new Database(path.join(dataDir, "zenith.db"));
 db.pragma("journal_mode = WAL");
@@ -39,7 +46,7 @@ function send(res, code, body) {
   res.writeHead(code, {
     "Content-Type": "application/json; charset=utf-8",
     "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,PUT,DELETE,OPTIONS",
+    "Access-Control-Allow-Methods": "GET,PUT,POST,DELETE,OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
   });
   res.end(JSON.stringify(body));
@@ -58,6 +65,40 @@ function readBody(req) {
   });
 }
 
+function readRaw(req, max) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > max) { reject(new Error("too_large")); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+// Phát file âm thanh có hỗ trợ Range (tua nhanh trong trình phát)
+function streamMedia(req, res, file) {
+  const full = path.join(mediaDir, file);
+  if (!fs.existsSync(full)) return send(res, 404, { error: "not_found" });
+  const size = fs.statSync(full).size;
+  const type = MIME[path.extname(file)] || "application/octet-stream";
+  const range = req.headers.range;
+  const base = { "Content-Type": type, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" };
+  if (range) {
+    const m = /bytes=(\d*)-(\d*)/.exec(range);
+    const start = m && m[1] ? parseInt(m[1], 10) : 0;
+    const end = m && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
+    res.writeHead(206, { ...base, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": end - start + 1 });
+    fs.createReadStream(full, { start, end }).pipe(res);
+  } else {
+    res.writeHead(200, { ...base, "Content-Length": size });
+    fs.createReadStream(full).pipe(res);
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   if (req.method === "OPTIONS") return send(res, 204, {});
@@ -69,6 +110,20 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/changes" && req.method === "GET") {
       const since = Number(url.searchParams.get("since")) || 0;
       return send(res, 200, { state: toState(qSince.all(since)), time: Date.now() });
+    }
+    if (url.pathname === "/api/media" && req.method === "POST") {
+      const name = url.searchParams.get("name") || "";
+      const ext = path.extname(name).toLowerCase();
+      if (!MIME[ext]) return send(res, 400, { error: "unsupported_type" });
+      const buf = await readRaw(req, MAX_MEDIA);
+      const file = `${crypto.randomUUID()}${ext}`;
+      fs.writeFileSync(path.join(mediaDir, file), buf);
+      return send(res, 200, { url: `/api/media/${file}` });
+    }
+    const mm = url.pathname.match(/^\/api\/media\/([^/]+)$/);
+    if (mm && req.method === "GET") {
+      if (!MEDIA_RE.test(mm[1])) return send(res, 400, { error: "invalid_file" });
+      return streamMedia(req, res, mm[1]);
     }
     const m = url.pathname.match(/^\/api\/state\/(.+)$/);
     if (m) {

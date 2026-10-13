@@ -254,6 +254,21 @@ export function StoriesProvider({ children }) {
     if (text.trim().length >= 50 && earn(currentUser.id, 10, "comment", `comment:${chapterId}`)) return 10;
     return 0;
   };
+  // Sửa bình luận của chính mình; xoá: chủ bình luận, tác giả truyện hoặc quản trị viên
+  const editComment = (id, text) => {
+    if (!currentUser || !text.trim()) return;
+    setComments((prev) => prev.map((c) => (c.id === id && c.userId === currentUser.id ? { ...c, text: text.trim(), editedAt: new Date().toISOString() } : c)));
+  };
+  const deleteComment = (id) => {
+    if (!currentUser) return;
+    const c = comments.find((x) => x.id === id);
+    if (!c) return;
+    const ch = chapters.find((x) => x.id === c.chapterId);
+    const st = ch && stories.find((x) => x.id === ch.storyId);
+    if (c.userId === currentUser.id || currentUser.role === "admin" || st?.authorId === currentUser.id) {
+      setComments((prev) => prev.filter((x) => x.id !== id));
+    }
+  };
   const markRead = (chapterId, authorId) => {
     if (!currentUser || currentUser.id === authorId) return;
     earn(currentUser.id, 5, "read", `read:${chapterId}`);
@@ -322,7 +337,7 @@ export function StoriesProvider({ children }) {
         hasUnlocked, canReadFree, unlockWithZnit, hotZnitOf,
         isLiked, likeCount, toggleLike, storyLikeTotal,
         isFollowing, followerCount, toggleFollow,
-        commentsFor, addComment, markRead,
+        commentsFor, addComment, editComment, deleteComment, markRead,
         hotOf, authorHot, trackHot, newestStories, hottestStories, recommendFor,
       }}
     >

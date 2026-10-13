@@ -14,6 +14,7 @@ import { FlashSaleProvider } from "./context/FlashSaleContext";
 import { PointsProvider } from "./context/PointsContext";
 import { StoriesProvider } from "./context/StoriesContext";
 import { MailProvider } from "./context/MailContext";
+import { AudioProvider } from "./context/AudioContext";
 import { ToastProvider } from "./context/ToastContext";
 
 import Header from "./components/Header";
@@ -32,6 +33,8 @@ import Stories from "./pages/Stories";
 import StoryDetail from "./pages/StoryDetail";
 import StoryReader from "./pages/StoryReader";
 import AuthorDashboard from "./pages/AuthorDashboard";
+import AudioList from "./pages/AudioList";
+import AudioDetail from "./pages/AudioDetail";
 import BookDetail from "./pages/BookDetail";
 import BookReader from "./pages/BookReader";
 import Cart from "./pages/Cart";
@@ -52,6 +55,7 @@ const ManageChapters = lazy(() => import("./pages/admin/ManageChapters"));
 const ManageVouchers = lazy(() => import("./pages/admin/ManageVouchers"));
 const ManageFlashSale = lazy(() => import("./pages/admin/ManageFlashSale"));
 const ManageModeration = lazy(() => import("./pages/admin/ManageModeration"));
+const ManageAudio = lazy(() => import("./pages/admin/ManageAudio"));
 
 function Shell() {
   const [aiOpen, setAiOpen] = useState(false);
@@ -69,6 +73,8 @@ function Shell() {
           <Route path="/shop" element={<Shop />} />
           <Route path="/rankings" element={<Rankings />} />
           <Route path="/stories" element={<Stories />} />
+          <Route path="/audio" element={<AudioList />} />
+          <Route path="/audio/:id" element={<AudioDetail />} />
           <Route path="/stories/:id" element={<StoryDetail />} />
           <Route path="/stories/:id/chapter/:cid" element={<StoryReader />} />
           <Route path="/author" element={<RequireAuth><AuthorDashboard /></RequireAuth>} />
@@ -105,6 +111,7 @@ function Shell() {
             <Route path="vouchers" element={<ManageVouchers />} />
             <Route path="flash-sale" element={<ManageFlashSale />} />
             <Route path="moderation" element={<ManageModeration />} />
+            <Route path="audio" element={<ManageAudio />} />
           </Route>
 
           <Route path="*" element={<NotFound />} />
@@ -136,9 +143,11 @@ export default function App() {
                         <VouchersProvider>
                           <PointsProvider>
                             <MailProvider>
-                              <StoriesProvider>
-                                <Shell />
-                              </StoriesProvider>
+                              <AudioProvider>
+                                <StoriesProvider>
+                                  <Shell />
+                                </StoriesProvider>
+                              </AudioProvider>
                             </MailProvider>
                           </PointsProvider>
                         </VouchersProvider>

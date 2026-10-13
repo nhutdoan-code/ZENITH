@@ -6,18 +6,18 @@ import { useLang } from "../context/LangContext";
 import { useToast } from "../context/ToastContext";
 import UserAvatar, { TierLabel } from "../components/UserAvatar";
 import AdGate from "../components/AdGate";
+import CommentThread from "../components/CommentThread";
 import ZnitIcon from "../components/ZnitIcon";
 import { usePoints } from "../context/PointsContext";
 import { loadSession, saveSession } from "../utils/session";
 
 export default function StoryReader() {
   const { id, cid } = useParams();
-  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, markRead, trackHot, canReadFree, unlockWithZnit } = useStories();
+  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, editComment, deleteComment, markRead, trackHot, canReadFree, unlockWithZnit } = useStories();
   const { balanceOf } = usePoints();
   const { currentUser, users } = useAuth();
   const { t, lang } = useLang();
   const { showToast } = useToast();
-  const [text, setText] = useState("");
   const [adOpen, setAdOpen] = useState(false);
   const [adList, setAdList] = useState(() => {
     const v = loadSession("zenith_ad_unlock", []);
@@ -32,14 +32,15 @@ export default function StoryReader() {
 
   const canRead = !!story && !!chapter && (canReadFree(chapter, story) || adList.includes(chapter.id));
 
-  // Mỗi lần vào một chương = +1 hot (thoát ra rồi vào lại vẫn tính +1)
+  // Bấm vào đọc truyện = +1 hot cho cả lượt đọc (chuyển chương trong lúc đang đọc không tính thêm;
+  // thoát ra rồi vào đọc lại thì +1 lần nữa)
   useEffect(() => {
-    if (story && chapter && tracked.current !== chapter.id) {
-      tracked.current = chapter.id;
+    if (story && chapter && tracked.current !== story.id) {
+      tracked.current = story.id;
       trackHot(story.id, story.authorId);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cid]);
+  }, [id]);
   // Điểm đọc chương chỉ tính khi thực sự đọc được nội dung
   useEffect(() => {
     if (story && chapter && canRead) markRead(chapter.id, story.authorId);
@@ -61,12 +62,6 @@ export default function StoryReader() {
     showToast(res.ok ? t("vip_unlocked") : t(res.error || "rw_not_enough"));
   };
 
-  const submit = (e) => {
-    e.preventDefault();
-    const pts = addComment(chapter.id, text);
-    setText("");
-    if (pts > 0) showToast(t("st_points_earned").replace("{n}", pts));
-  };
 
   return (
     <div className="container reader-page">
@@ -117,42 +112,14 @@ export default function StoryReader() {
           ) : <span />}
         </div>
 
-        <section className="comments">
-          <h3>{t("st_comments")} ({comments.length})</h3>
-          {currentUser ? (
-            <form onSubmit={submit} className="comment-form">
-              <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder={t("st_comment_ph")} required />
-              <div className="comment-form-foot">
-                <span className={`text-muted-sm ${text.trim().length >= 50 ? "ok" : ""}`}>{text.trim().length}/50</span>
-                <button className="btn btn-primary btn-sm" type="submit">{t("st_post_comment")}</button>
-              </div>
-            </form>
-          ) : (
-            <p className="text-muted-sm">{t("st_login_to_interact")}</p>
-          )}
-          {comments.length === 0 ? (
-            <p className="empty-note">{t("st_no_comments")}</p>
-          ) : (
-            <div className="review-list">
-              {comments.map((c) => {
-                const u = users.find((x) => x.id === c.userId) || { id: c.userId, name: c.userName };
-                return (
-                  <div key={c.id} className="review-card comment-card">
-                    <UserAvatar user={u} size={38} showBadge />
-                    <div>
-                      <div className="review-card-head">
-                        <strong>{c.userName}</strong>
-                        <TierLabel userId={c.userId} />
-                        <span className="review-date">{new Date(c.createdAt).toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US")}</span>
-                      </div>
-                      <p>{c.text}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </section>
+        <CommentThread
+          comments={comments}
+          onAdd={(txt) => addComment(chapter.id, txt)}
+          onEdit={editComment}
+          onDelete={deleteComment}
+          moderatorIds={[story.authorId]}
+          rewardHint
+        />
       </div>
     </div>
   );

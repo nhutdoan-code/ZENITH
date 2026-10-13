@@ -72,7 +72,7 @@ function mergeWithSeed(storedUsers) {
 }
 
 export async function resetDemoData() {
-  await clearKeys(["zenith_users", "zenith_current_user", "zenith_cart", "zenith_wishlist", "zenith_orders", "zenith_vouchers", "zenith_flash_sale", "zenith_reviews", "zenith_stories", "zenith_story_chapters", "zenith_story_likes", "zenith_story_comments", "zenith_story_follows", "zenith_points_ledger", "zenith_points_profiles", "zenith_mails", "zenith_story_hot", "zenith_story_reads", "zenith_story_unlocks"]);
+  await clearKeys(["zenith_users", "zenith_current_user", "zenith_cart", "zenith_wishlist", "zenith_orders", "zenith_vouchers", "zenith_flash_sale", "zenith_reviews", "zenith_stories", "zenith_story_chapters", "zenith_story_likes", "zenith_story_comments", "zenith_story_follows", "zenith_points_ledger", "zenith_points_profiles", "zenith_mails", "zenith_story_hot", "zenith_story_reads", "zenith_story_unlocks", "zenith_audiobooks", "zenith_audio_likes", "zenith_audio_comments"]);
   window.location.reload();
 }
 

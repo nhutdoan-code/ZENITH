@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useStories, GENRES, MAX_GENRES, VIP_MIN_PRICE, VIP_MAX_PRICE, VIP_DEFAULT_PRICE } from "../context/StoriesContext";
 import FaqHint from "../components/FaqHint";
+import GenrePicker from "../components/GenrePicker";
 import ZnitIcon from "../components/ZnitIcon";
 import { useMail } from "../context/MailContext";
 import { useLang } from "../context/LangContext";
@@ -42,7 +43,7 @@ function Apply({ status }) {
   const [agreeInfo, setAgreeInfo] = useState(false);
   const [error, setError] = useState("");
 
-  if (status === "pending") return <p className="admin-notice">⏳ {t("au_status_pending")}</p>;
+  if (status === "pending") return <p className="admin-notice">{t("au_status_pending")}</p>;
 
   const set = (e) => setF((x) => ({ ...x, [e.target.name]: e.target.value }));
 
@@ -104,32 +105,6 @@ function Apply({ status }) {
           {t("au_submit_request")}
         </button>
       </form>
-    </div>
-  );
-}
-
-// ---- Chọn tối đa 3 thể loại ----
-function GenrePicker({ value, onChange }) {
-  const { t } = useLang();
-  const toggle = (g) => {
-    if (value.includes(g)) onChange(value.filter((x) => x !== g));
-    else if (value.length < MAX_GENRES) onChange([...value, g]);
-  };
-  return (
-    <div className="form-field">
-      <label>{t("au_genres")} <span className="text-muted-sm">({t("st_genres_max")})</span></label>
-      <div className="genre-picker">
-        {GENRES.map((g) => (
-          <button
-            type="button"
-            key={g}
-            className={`genre-chip pick ${value.includes(g) ? "on" : ""}`}
-            onClick={() => toggle(g)}
-          >
-            {t(`genre_${g}`)}
-          </button>
-        ))}
-      </div>
     </div>
   );
 }
@@ -199,7 +174,6 @@ function Dashboard() {
   const mine = storiesOfAuthor(currentUser.id);
   const totalChars = mine.reduce((s, st) => s + approvedChapters(st.id).reduce((a, c) => a + c.charCount, 0), 0);
   const totalLikes = mine.reduce((s, st) => s + storyLikeTotal(st.id), 0);
-  const totalApproved = mine.reduce((s, st) => s + approvedChapters(st.id).length, 0);
   const now = new Date();
   const monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const hotTotal = authorHot(currentUser.id);
@@ -214,7 +188,14 @@ function Dashboard() {
         <div className="stat-card"><span className="stat-value">{totalChars.toLocaleString()}</span><span className="stat-label">{t("au_stat_chars")}</span></div>
         <div className="stat-card"><span className="stat-value">{totalLikes}</span><span className="stat-label">{t("au_stat_likes")}</span></div>
         <div className="stat-card"><span className="stat-value">{followerCount(currentUser.id)}</span><span className="stat-label">{t("au_stat_followers")}</span></div>
-        <div className="stat-card"><span className="stat-value">{totalApproved}</span><span className="stat-label">{t("au_stat_chapters")}</span></div>
+      </div>
+
+      <div className="account-card payout-card">
+        <div>
+          <h3 style={{ margin: 0 }}>{t("au_payout_title")} <span className="soon-tag">{t("au_soon")}</span></h3>
+          <p className="settings-desc" style={{ margin: "4px 0 0" }}>{t("au_payout_desc")}</p>
+        </div>
+        <button className="btn btn-primary" disabled title={t("au_soon")}>{t("au_payout_btn")}</button>
       </div>
 
       <div className="admin-page-head">

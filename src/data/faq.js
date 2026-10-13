@@ -12,6 +12,7 @@ export const FAQ_ITEMS = [
   { id: "author_income", group: "author", kw: ["thu nhap", "tinh tien", "tien tac gia", "rut tien", "income", "payout", "earnings", "doanh thu", "chia se doanh thu", "revenue", "tra tien"] },
   { id: "community", group: "community", kw: ["truyen cong dong", "community stories", "truyen co ban", "mua truyen", "ban truyen", "xep hang sach cong dong", "khac gi sach"] },
   { id: "vip", group: "community", kw: ["vip", "chuong vip", "mo khoa chuong", "xem quang cao", "unlock chapter", "xem chuong"] },
+  { id: "audio", group: "system", kw: ["sach noi", "audio", "audiobook", "nghe sach", "sach audio", "giong doc", "text to speech"] },
   { id: "data", group: "system", kw: ["luu o dau", "du lieu luu", "database", "co so du lieu", "luu tru", "bao mat", "privacy", "data stored", "where is my data", "du lieu cua toi"] },
 ];
 

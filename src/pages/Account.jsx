@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useOrders } from "../context/OrdersContext";
@@ -25,6 +25,10 @@ export default function Account() {
   const [params] = useSearchParams();
   const initial = params.get("tab");
   const [tab, setTab] = useState(TABS.includes(initial) ? initial : "info");
+  useEffect(() => {
+    const q = params.get("tab");
+    if (TABS.includes(q)) setTab(q);
+  }, [params]);
 
   return (
     <div className="container account-page">
@@ -561,7 +565,7 @@ function RewardsTab() {
             {equipped ? t("rw_equipped") : t("rw_equip")}
           </button>
         ) : f.kind === "tier" ? (
-          <span className="text-muted-sm">🔒 {t("rw_frames_locked").replace("{tier}", t(`tier_${tierDef.id}`))}</span>
+          <span className="text-muted-sm">{t("rw_frames_locked").replace("{tier}", t(`tier_${tierDef.id}`))}</span>
         ) : (
           <button className="btn btn-outline btn-sm" onClick={() => report(buyFrame(f.id), "✓")}>
             {f.cost.toLocaleString()} · {t("rw_buy")}
@@ -687,7 +691,7 @@ function MailTab() {
 
   return (
     <div>
-      <p className="admin-notice">✉️ {t("mail_demo_note")}</p>
+      <p className="admin-notice">{t("mail_demo_note")}</p>
       {list.length === 0 ? (
         <p className="empty-note">{t("mail_empty")}</p>
       ) : (

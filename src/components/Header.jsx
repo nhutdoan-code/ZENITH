@@ -6,6 +6,8 @@ import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
 import { LANGUAGES, getLanguage } from "../data/languages";
 import FlagIcon from "./FlagIcon";
+import ZnitChip from "./ZnitChip";
+import UserAvatar from "./UserAvatar";
 
 export default function Header({ onOpenAI }) {
   const { theme, toggleTheme } = useTheme();
@@ -65,6 +67,9 @@ export default function Header({ onOpenAI }) {
           </NavLink>
           <NavLink to="/stories" onClick={() => setMobileOpen(false)}>
             {t("nav_stories")}
+          </NavLink>
+          <NavLink to="/audio" onClick={() => setMobileOpen(false)}>
+            {t("nav_audio")}
           </NavLink>
           {isAuthor && (
             <NavLink
@@ -141,16 +146,18 @@ export default function Header({ onOpenAI }) {
             {count > 0 && <span className="cart-count">{count}</span>}
           </Link>
 
-          <div className="user-menu" ref={menuRef}>
-            <button className="icon-btn" onClick={() => setMenuOpen((o) => !o)}>
-              <UserIcon />
-            </button>
-            {menuOpen && (
-              <div className="dropdown">
-                {currentUser ? (
-                  <>
+          {currentUser ? (
+            <>
+              <ZnitChip />
+              <div className="user-menu" ref={menuRef}>
+                <button className="icon-btn avatar-btn" onClick={() => setMenuOpen((o) => !o)} aria-label={t("my_account")}>
+                  <UserAvatar user={currentUser} size={32} />
+                </button>
+                {menuOpen && (
+                  <div className="dropdown">
                     <div className="dropdown-user">{currentUser.name}</div>
                     <Link to="/account" onClick={() => setMenuOpen(false)}>{t("my_account")}</Link>
+                    <Link to="/account?tab=rewards" onClick={() => setMenuOpen(false)}>Znit</Link>
                     <Link to="/author" onClick={() => setMenuOpen(false)}>✎ {t("au_menu")}</Link>
                     {isAdmin && (
                       <Link to="/admin" onClick={() => setMenuOpen(false)}>{t("dashboard")}</Link>
@@ -164,16 +171,16 @@ export default function Header({ onOpenAI }) {
                     >
                       {t("logout")}
                     </button>
-                  </>
-                ) : (
-                  <>
-                    <Link to="/login" onClick={() => setMenuOpen(false)}>{t("login")}</Link>
-                    <Link to="/register" onClick={() => setMenuOpen(false)}>{t("register")}</Link>
-                  </>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
+            </>
+          ) : (
+            <div className="auth-buttons">
+              <Link to="/login" className="btn btn-ghost btn-sm">{t("login")}</Link>
+              <Link to="/register" className="btn btn-primary btn-sm">{t("register")}</Link>
+            </div>
+          )}
         </div>
       </div>
     </header>

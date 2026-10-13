@@ -51,7 +51,7 @@ export default function BookReader() {
         </aside>
 
         <div className="reader-content">
-          <p className="reader-demo-notice">ℹ️ {t("demo_content_notice")}</p>
+          <p className="reader-demo-notice">{t("demo_content_notice")}</p>
           <h1>{chapter.title}</h1>
           <div className="reader-text">
             {chapter.content.split("\n").map((para, i) =>
