@@ -3,28 +3,17 @@ import { loadLS, saveLS } from "../utils/helpers";
 
 const FlashSaleContext = createContext(null);
 
-function defaultEndTime() {
-  const d = new Date();
-  d.setHours(d.getHours() + 18); // mặc định đợt sale kéo dài 18 giờ kể từ lần đầu khởi tạo
-  return d.toISOString();
-}
-
-const SEED_FLASH_SALE = {
-  active: true,
-  endsAt: defaultEndTime(),
-  // mỗi item: { bookId, salePrice, stockLimit, soldCount }
-  items: [
-    { bookId: 15, salePrice: 169000, stockLimit: 40, soldCount: 27 },
-    { bookId: 17, salePrice: 219000, stockLimit: 30, soldCount: 11 },
-    { bookId: 19, salePrice: 149000, stockLimit: 50, soldCount: 38 },
-    { bookId: 2, salePrice: 119000, stockLimit: 35, soldCount: 20 },
-  ],
-};
+const EMPTY_FLASH_SALE = { active: false, endsAt: new Date().toISOString(), items: [] };
 
 export function FlashSaleProvider({ children }) {
-  const [flashSale, setFlashSale] = useState(() => loadLS("zenith_flash_sale", SEED_FLASH_SALE));
+  const [flashSale, setFlashSale] = useState(() => loadLS("zenith_flash_sale", EMPTY_FLASH_SALE));
 
   useEffect(() => saveLS("zenith_flash_sale", flashSale), [flashSale]);
+  useEffect(() => {
+    const onSync = (e) => { if (e.detail.keys.includes("zenith_flash_sale")) setFlashSale(loadLS("zenith_flash_sale", EMPTY_FLASH_SALE)); };
+    window.addEventListener("zenith-sync", onSync);
+    return () => window.removeEventListener("zenith-sync", onSync);
+  }, []);
 
   const setItems = (items) => setFlashSale((prev) => ({ ...prev, items }));
   const setEndsAt = (endsAt) => setFlashSale((prev) => ({ ...prev, endsAt }));

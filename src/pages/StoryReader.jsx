@@ -9,20 +9,16 @@ import AdGate from "../components/AdGate";
 import CommentThread from "../components/CommentThread";
 import ZnitIcon from "../components/ZnitIcon";
 import { usePoints } from "../context/PointsContext";
-import { loadSession, saveSession } from "../utils/session";
 
 export default function StoryReader() {
   const { id, cid } = useParams();
-  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, editComment, deleteComment, markRead, trackHot, canReadFree, unlockWithZnit } = useStories();
+  const { stories, approvedChapters, isLiked, likeCount, toggleLike, commentsFor, addComment, editComment, deleteComment, markRead, trackHot, canReadFree, unlockWithZnit, adPass } = useStories();
   const { balanceOf } = usePoints();
   const { currentUser, users } = useAuth();
-  const { t, lang } = useLang();
+  const { t, te, lang } = useLang();
   const { showToast } = useToast();
   const [adOpen, setAdOpen] = useState(false);
-  const [adList, setAdList] = useState(() => {
-    const v = loadSession("zenith_ad_unlock", []);
-    return Array.isArray(v) ? v : [];
-  });
+  const [adContent, setAdContent] = useState({}); // { [chapterId]: nội dung } — đọc một lần sau khi xem quảng cáo
   const tracked = useRef(null);
 
   const story = stories.find((s) => s.id === id);
@@ -30,7 +26,8 @@ export default function StoryReader() {
   const idx = chapters.findIndex((c) => c.id === cid);
   const chapter = chapters[idx];
 
-  const canRead = !!story && !!chapter && (canReadFree(chapter, story) || adList.includes(chapter.id));
+  const canRead = !!story && !!chapter && (canReadFree(chapter) || !!adContent[chapter.id]);
+  const bodyText = chapter ? (adContent[chapter.id] ?? chapter.content) : "";
 
   // Bấm vào đọc truyện = +1 hot cho cả lượt đọc (chuyển chương trong lúc đang đọc không tính thêm;
   // thoát ra rồi vào đọc lại thì +1 lần nữa)
@@ -51,17 +48,17 @@ export default function StoryReader() {
 
   const comments = commentsFor(chapter.id);
 
-  const afterAd = () => {
-    const next = [...adList, chapter.id];
-    setAdList(next);
-    saveSession("zenith_ad_unlock", next);
+  const afterAd = async () => {
+    try {
+      const content = await adPass(chapter.id);
+      setAdContent((prev) => ({ ...prev, [chapter.id]: content }));
+    } catch { showToast(t("server_error")); }
     setAdOpen(false);
   };
-  const doUnlock = () => {
-    const res = unlockWithZnit(chapter, story);
-    showToast(res.ok ? t("vip_unlocked") : t(res.error || "rw_not_enough"));
+  const doUnlock = async () => {
+    const res = await unlockWithZnit(chapter);
+    showToast(res.ok ? t("vip_unlocked") : te(res.error));
   };
-
 
   return (
     <div className="container reader-page">
@@ -71,7 +68,7 @@ export default function StoryReader() {
         <p className="text-muted-sm">{t("st_by")} {story.authorName} · {chapter.charCount} {t("st_chars")}</p>
         {canRead ? (
           <div className="reader-text">
-            {chapter.content.split("\n").map((p, i) => (p.trim() ? <p key={i}>{p}</p> : null))}
+            {bodyText.split("\n").map((p, i) => (p.trim() ? <p key={i}>{p}</p> : null))}
           </div>
         ) : (
           <div className="vip-gate">

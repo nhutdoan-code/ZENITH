@@ -1,26 +1,23 @@
 import { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { useAuth, resetDemoData } from "../context/AuthContext";
+import { useAuth } from "../context/AuthContext";
 import { useLang } from "../context/LangContext";
 
 export default function Login() {
   const { login } = useAuth();
-  const { t } = useLang();
+  const { t, te } = useLang();
   const navigate = useNavigate();
   const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    const res = login(email, password);
-    if (!res.ok) {
-      setError(t(res.error));
-      return;
-    }
-    const redirectTo = location.state?.from || (res.user.role === "admin" ? "/admin" : "/");
-    navigate(redirectTo);
+    const res = await login(email, password);
+    if (!res.ok) { setError(te(res.error)); return; }
+    // tải lại trang để nạp dữ liệu theo đúng người dùng
+    window.location.assign(location.state?.from || (res.data.user.role === "admin" ? "/admin" : "/"));
   };
 
   return (
@@ -57,10 +54,6 @@ export default function Login() {
         <p className="auth-switch">
           {t("no_account")} <Link to="/register">{t("register")}</Link>
         </p>
-        <p className="demo-hint">{t("demo_admin_hint")}</p>
-        <button type="button" className="reset-demo-link" onClick={resetDemoData}>
-          {t("reset_demo_data")}
-        </button>
       </div>
     </div>
   );

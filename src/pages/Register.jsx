@@ -5,25 +5,19 @@ import { useLang } from "../context/LangContext";
 
 export default function Register() {
   const { register } = useAuth();
-  const { t } = useLang();
+  const { t, te } = useLang();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: "", email: "", password: "", confirm: "" });
   const [error, setError] = useState("");
 
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (form.password !== form.confirm) {
-      setError(t("login_error"));
-      return;
-    }
-    const res = register(form.name, form.email, form.password);
-    if (!res.ok) {
-      setError(t(res.error));
-      return;
-    }
-    navigate("/");
+    if (form.password !== form.confirm) { setError(t("password_mismatch")); return; }
+    const res = await register(form.name, form.email, form.password);
+    if (!res.ok) { setError(te(res.error)); return; }
+    window.location.assign("/");
   };
 
   return (
@@ -55,7 +49,7 @@ export default function Register() {
               value={form.password}
               onChange={handleChange}
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
           <div className="form-field">
@@ -66,7 +60,7 @@ export default function Register() {
               value={form.confirm}
               onChange={handleChange}
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
           {error && <p className="form-error">{error}</p>}

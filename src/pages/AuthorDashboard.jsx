@@ -5,10 +5,8 @@ import { useStories, GENRES, MAX_GENRES, VIP_MIN_PRICE, VIP_MAX_PRICE, VIP_DEFAU
 import FaqHint from "../components/FaqHint";
 import GenrePicker from "../components/GenrePicker";
 import ZnitIcon from "../components/ZnitIcon";
-import { useMail } from "../context/MailContext";
 import { useLang } from "../context/LangContext";
 import { useToast } from "../context/ToastContext";
-import { composeMail } from "../utils/mailTemplates";
 import { ageOf, resizeImage } from "../utils/helpers";
 import { GenreChips } from "./Stories";
 
@@ -30,8 +28,7 @@ export default function AuthorDashboard() {
 // ---- Đơn đăng ký tác giả (chặt chẽ: họ tên, ngày sinh 18+, SĐT, email, hợp đồng sơ bộ) ----
 function Apply({ status }) {
   const { currentUser, requestAuthor } = useAuth();
-  const { sendMail } = useMail();
-  const { t, lang } = useLang();
+  const { t, te, lang } = useLang();
   const [f, setF] = useState({
     fullName: currentUser.authorProfile?.fullName || currentUser.name,
     dob: currentUser.authorProfile?.dob || "",
@@ -47,16 +44,16 @@ function Apply({ status }) {
 
   const set = (e) => setF((x) => ({ ...x, [e.target.name]: e.target.value }));
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     if (!f.dob || ageOf(f.dob) < 18) {
       setError(t("au_age_error"));
       return;
     }
     setError("");
-    requestAuthor({ ...f, lang });
-    const mail = composeMail(lang, "pending", { name: f.fullName, pen: f.penName, site: "Zenith Books" });
-    sendMail({ userId: currentUser.id, to: f.contactEmail, ...mail });
+    // Máy chủ kiểm tra lại độ tuổi & gửi email "chờ xác nhận" vào Hộp thư
+    const res = await requestAuthor({ ...f, lang });
+    if (!res.ok) setError(te(res.error));
   };
 
   return (

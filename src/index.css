@@ -2433,3 +2433,6 @@ input[type="range"] {
 .part-editor { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin: 14px 0; background: var(--bg-elevated); }
 .ai-voice-panel { border: 1px dashed rgba(242, 177, 52, 0.5); border-radius: 10px; padding: 12px; }
 .payout-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
+
+.server-error { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 24px; }
+.server-error p { color: var(--text-muted); margin: 0; }

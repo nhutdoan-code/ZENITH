@@ -8,6 +8,11 @@ export function BooksProvider({ children }) {
   const [books, setBooks] = useState(() => loadLS("zenith_books", seedBooks));
 
   useEffect(() => saveLS("zenith_books", books), [books]);
+  useEffect(() => {
+    const onSync = (e) => { if (e.detail.keys.includes("zenith_books")) setBooks(loadLS("zenith_books", seedBooks)); };
+    window.addEventListener("zenith-sync", onSync);
+    return () => window.removeEventListener("zenith-sync", onSync);
+  }, []);
 
   const addBook = (book) => {
     const newBook = {
@@ -45,17 +50,6 @@ export function BooksProvider({ children }) {
 
   const deleteBook = (id) => setBooks((prev) => prev.filter((b) => b.id !== id));
 
-  const decreaseStock = (items) => {
-    // items: [{id, qty}]
-    setBooks((prev) =>
-      prev.map((b) => {
-        const line = items.find((i) => i.id === b.id);
-        if (!line) return b;
-        return { ...b, stock: Math.max(0, b.stock - line.qty) };
-      })
-    );
-  };
-
   const getBook = (id) => books.find((b) => String(b.id) === String(id));
 
   // ----- Quản lý chương (đọc trực tuyến demo) -----
@@ -90,7 +84,7 @@ export function BooksProvider({ children }) {
         addBook,
         updateBook,
         deleteBook,
-        decreaseStock,
+        
         getBook,
         saveChapter,
         deleteChapter,

@@ -17,12 +17,15 @@ export function LangProvider({ children }) {
     return (key) => dict[key] ?? translations.en[key] ?? key;
   }, [lang]);
 
+  // Dịch mã lỗi từ máy chủ; mã lạ → thông báo chung
+  const te = (code) => ((translations[lang] || translations.en)[code] || translations.en[code] ? t(code) : t("server_error"));
+
   const toggleLang = () => setLang((l) => (l === "vi" ? "en" : "vi"));
   // Vẫn giữ toggleLang (VI/EN) để tương thích ngược, nhưng Header giờ dùng setLang trực tiếp
   // với danh sách đầy đủ trong src/data/languages.js (có cờ quốc gia)
 
   return (
-    <LangContext.Provider value={{ lang, setLang, toggleLang, t }}>
+    <LangContext.Provider value={{ lang, setLang, toggleLang, t, te }}>
       {children}
     </LangContext.Provider>
   );

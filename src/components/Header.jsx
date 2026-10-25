@@ -160,13 +160,15 @@ export default function Header({ onOpenAI }) {
                     <Link to="/account?tab=rewards" onClick={() => setMenuOpen(false)}>Znit</Link>
                     <Link to="/author" onClick={() => setMenuOpen(false)}>✎ {t("au_menu")}</Link>
                     {isAdmin && (
-                      <Link to="/admin" onClick={() => setMenuOpen(false)}>{t("dashboard")}</Link>
+                      <>
+                        <Link to="/admin" onClick={() => setMenuOpen(false)}>{t("dashboard")}</Link>
+                        <Link to="/admin/audio" onClick={() => setMenuOpen(false)}>{t("admin_audio")}</Link>
+                      </>
                     )}
                     <button
                       onClick={() => {
-                        logout();
                         setMenuOpen(false);
-                        navigate("/");
+                        logout();
                       }}
                     >
                       {t("logout")}

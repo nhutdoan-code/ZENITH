@@ -10,6 +10,11 @@ export function WishlistProvider({ children }) {
   const { currentUser } = useAuth();
 
   useEffect(() => saveLS("zenith_wishlist", map), [map]);
+  useEffect(() => {
+    const onSync = (e) => { if (e.detail.keys.includes("zenith_wishlist")) setMap(loadLS("zenith_wishlist", {})); };
+    window.addEventListener("zenith-sync", onSync);
+    return () => window.removeEventListener("zenith-sync", onSync);
+  }, []);
 
   const userId = currentUser?.id || "guest";
   const wishlist = map[userId] || [];

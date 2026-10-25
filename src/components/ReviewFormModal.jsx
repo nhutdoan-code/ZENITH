@@ -4,14 +4,12 @@ import { useReviews } from "../context/ReviewsContext";
 import { useToast } from "../context/ToastContext";
 import { useLang } from "../context/LangContext";
 import StarPicker from "./StarPicker";
-import { usePoints } from "../context/PointsContext";
 
 export default function ReviewFormModal({ bookTitle, bookId, orderId, onClose }) {
   const { currentUser } = useAuth();
   const { addReview } = useReviews();
   const { showToast } = useToast();
   const { t } = useLang();
-  const { earn } = usePoints();
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
 
@@ -25,11 +23,7 @@ export default function ReviewFormModal({ bookTitle, bookId, orderId, onClose })
       rating,
       comment,
     });
-    if (comment.trim().length >= 50 && earn(currentUser.id, 15, "review", `review:${orderId}:${bookId}`)) {
-      showToast(t("st_points_earned").replace("{n}", 15));
-    } else {
-      showToast(t("review_submitted"));
-    }
+    showToast(t("review_submitted")); // Znit thưởng (≥50 ký tự) do máy chủ cộng
     onClose();
   };
 

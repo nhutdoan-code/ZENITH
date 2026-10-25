@@ -7,6 +7,11 @@ export function ReviewsProvider({ children }) {
   const [reviews, setReviews] = useState(() => loadLS("zenith_reviews", []));
 
   useEffect(() => saveLS("zenith_reviews", reviews), [reviews]);
+  useEffect(() => {
+    const onSync = (e) => { if (e.detail.keys.includes("zenith_reviews")) setReviews(loadLS("zenith_reviews", [])); };
+    window.addEventListener("zenith-sync", onSync);
+    return () => window.removeEventListener("zenith-sync", onSync);
+  }, []);
 
   const addReview = ({ bookId, orderId, userId, userName, rating, comment }) => {
     const review = {

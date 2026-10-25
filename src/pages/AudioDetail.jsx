@@ -30,6 +30,9 @@ export default function AudioDetail() {
           <p className="book-detail-desc">{book.description}</p>
 
           <div className="book-detail-actions">
+            {currentUser?.role === "admin" && (
+              <Link to={`/admin/audio?edit=${book.id}`} className="btn btn-outline">{t("aud_edit")}</Link>
+            )}
             {currentUser ? (
               <button className={`btn btn-ghost ${isLiked(book.id) ? "liked" : ""}`} onClick={() => toggleLike(book.id)}>
                 ♥ {isLiked(book.id) ? t("st_liked") : t("st_like")} ({likeCount(book.id)})
@@ -46,7 +49,7 @@ export default function AudioDetail() {
                   <strong>{p.title || t("audio_part").replace("{n}", i + 1)}</strong>
                   <span className="text-muted-sm">{fmtTime(p.durationSec)}</span>
                 </div>
-                <AudioPlayer part={p} lang={book.lang} onStart={() => addPlay(book.id)} />
+                <AudioPlayer part={p} onStart={() => addPlay(book.id)} />
               </div>
             ))}
           </div>

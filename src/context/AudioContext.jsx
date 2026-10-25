@@ -2,40 +2,14 @@ import { createContext, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { estimateDuration } from "../utils/tts";
 import { loadLS, saveLS, uid } from "../utils/helpers";
+import { api } from "../utils/storage";
 
 // Sách nói: CHỈ quản trị viên đăng tải (âm thanh khó kiểm soát hơn văn bản nên không mở cho cộng đồng).
 const AudioContext = createContext(null);
 
-const SEED_TEXT_1 =
-  "Ngày xửa ngày xưa, ở một ngôi làng nhỏ bên bờ sông, có một chú mèo tên là Nhật Nguyệt. Mỗi tối, khi mọi người đã ngủ, chú ngồi trên mái nhà đếm sao. Có một đêm, chú đếm được một ngôi sao chớp sáng ba lần, như thể đang vẫy chào.\nChú mèo quyết định đi theo ánh sáng ấy. Chú băng qua cánh đồng lúa, qua cây cầu gỗ cũ, và qua cả khu rừng đầy đom đóm.";
-const SEED_TEXT_2 =
-  "Ngôi sao hoá ra là một chiếc đèn lồng nhỏ treo trên cành cây cuối rừng. Bên dưới là một cô bé đang lạc đường. Chú mèo kêu lên một tiếng thật khẽ, và cô bé nhìn thấy đôi mắt chú sáng như hai viên ngọc.\nChú dẫn cô bé đi qua khu rừng, qua cây cầu, qua cánh đồng, cho đến khi cả hai nhìn thấy mái nhà quen thuộc. Từ đó, mỗi tối, trên mái nhà có thêm một chiếc đèn lồng nhỏ sáng lên.";
-
-const SEED_AUDIO = [
-  {
-    id: "audio_seed_1",
-    title: "Chú mèo đếm sao (bản mẫu)",
-    writer: "Zenith Books",
-    copyright: "Nội dung mẫu do Zenith Books sáng tác để minh hoạ tính năng sách nói.",
-    description: "Câu chuyện ngắn trước giờ đi ngủ về chú mèo Nhật Nguyệt và một ngôi sao biết vẫy chào. Giọng đọc AI (bản mẫu).",
-    lang: "vi",
-    genres: ["fantasy", "slice"],
-    cover: "",
-    plays: 18,
-    createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
-    parts: [
-      { id: "ap_seed_1", title: "Phần 1 — Ngôi sao chớp sáng", text: SEED_TEXT_1, source: "tts", fileUrl: "", voiceURI: "", rate: 1, durationSec: estimateDuration(SEED_TEXT_1) },
-      { id: "ap_seed_2", title: "Phần 2 — Chiếc đèn lồng cuối rừng", text: SEED_TEXT_2, source: "tts", fileUrl: "", voiceURI: "", rate: 1, durationSec: estimateDuration(SEED_TEXT_2) },
-    ],
-  },
-];
-
 export function AudioProvider({ children }) {
   const { currentUser } = useAuth();
-  const [books, setBooks] = useState(() => {
-    const stored = loadLS("zenith_audiobooks", null);
-    return Array.isArray(stored) ? stored : SEED_AUDIO;
-  });
+  const [books, setBooks] = useState(() => loadLS("zenith_audiobooks", []));
   const [likes, setLikes] = useState(() => loadLS("zenith_audio_likes", []));
   const [comments, setComments] = useState(() => loadLS("zenith_audio_comments", []));
 
@@ -45,7 +19,7 @@ export function AudioProvider({ children }) {
   useEffect(() => {
     const onSync = (e) => {
       const k = e.detail.keys;
-      if (k.includes("zenith_audiobooks")) setBooks(loadLS("zenith_audiobooks", SEED_AUDIO));
+      if (k.includes("zenith_audiobooks")) setBooks(loadLS("zenith_audiobooks", []));
       if (k.includes("zenith_audio_likes")) setLikes(loadLS("zenith_audio_likes", []));
       if (k.includes("zenith_audio_comments")) setComments(loadLS("zenith_audio_comments", []));
     };
@@ -69,7 +43,11 @@ export function AudioProvider({ children }) {
     return nb.id;
   };
   const deleteAudiobook = (id) => isAdmin && setBooks((prev) => prev.filter((b) => b.id !== id));
-  const addPlay = (id) => setBooks((prev) => prev.map((b) => (b.id === id ? { ...b, plays: (b.plays || 0) + 1 } : b)));
+  // Lượt nghe do máy chủ đếm; hiển thị tăng ngay trên giao diện
+  const addPlay = (id) => {
+    setBooks((prev) => prev.map((b) => (b.id === id ? { ...b, plays: (b.plays || 0) + 1 } : b)));
+    api(`/audio/${encodeURIComponent(id)}/play`, { method: "POST", body: {} }).catch(() => {});
+  };
 
   // ----- thích -----
   const isLiked = (id) => !!currentUser && likes.some((l) => l.userId === currentUser.id && l.bookId === id);

@@ -1,150 +1,191 @@
-// Máy chủ nhỏ của Zenith Books: lưu toàn bộ dữ liệu vào cơ sở dữ liệu SQLite (server/data/zenith.db).
-// API dạng key–value: mỗi "key" là một bộ dữ liệu (sách, đơn hàng, truyện, Znit, ...).
-// LƯU Ý: đây là bản DEMO — chưa có đăng nhập phía máy chủ, mật khẩu chưa băm.
-// Trước khi chạy thật cần: băm mật khẩu, xác thực/phiên đăng nhập, phân quyền theo vai trò, kiểm tra dữ liệu.
+// Máy chủ Zenith Books: API + (khi đã build) phục vụ luôn giao diện web từ ../dist
+// Chạy: cd server && npm install && npm start   (cấu hình qua biến môi trường — xem ../.env.example)
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
-import Database from "better-sqlite3";
+import { db } from "./lib/db.js";
+import { clientIp, httpError, rateLimit, readBuffer, readJson, sendJson } from "./lib/http.js";
+import * as auth from "./lib/auth.js";
+import { applyPut, changesFor, stateFor } from "./lib/state.js";
+import * as points from "./lib/points.js";
+import * as actions from "./lib/actions.js";
+import { migrateLegacy, seedAll } from "./lib/seed.js";
 
 const PORT = Number(process.env.PORT) || 3001;
-const dataDir = path.join(import.meta.dirname, "data");
-fs.mkdirSync(dataDir, { recursive: true });
-// Thư mục lưu file âm thanh (sách nói) do quản trị viên tải lên
-const mediaDir = path.join(dataDir, "media");
-fs.mkdirSync(mediaDir, { recursive: true });
-const MIME = { ".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg", ".webm": "audio/webm" };
-const MAX_MEDIA = 80 * 1024 * 1024;
-const MEDIA_RE = /^[a-f0-9-]{36}\.(mp3|m4a|wav|ogg|webm)$/;
+const DIST = path.join(import.meta.dirname, "..", "dist");
+const PROD = process.env.NODE_ENV === "production";
 
-const db = new Database(path.join(dataDir, "zenith.db"));
-db.pragma("journal_mode = WAL");
-db.exec(`CREATE TABLE IF NOT EXISTS kv (
-  key TEXT PRIMARY KEY,
-  value TEXT NOT NULL,
-  updated_at INTEGER NOT NULL
-)`);
-const qAll = db.prepare("SELECT key, value FROM kv");
-const qSince = db.prepare("SELECT key, value FROM kv WHERE updated_at > ?");
-const qUpsert = db.prepare(
-  "INSERT INTO kv (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
-);
-const qDelete = db.prepare("DELETE FROM kv WHERE key = ?");
+migrateLegacy();
+seedAll();
 
-const KEY_RE = /^zenith_[A-Za-z0-9_:.\-]{1,120}$/;
-const MAX_BODY = 15 * 1024 * 1024;
+const requireUser = (u) => { if (!u) throw httpError(401, "login_required"); return u; };
+const requireAdmin = (u) => { requireUser(u); if (u.role !== "admin") throw httpError(403, "forbidden"); return u; };
+const limit = (req, name, max, windowMs) => { if (!rateLimit(`${name}:${clientIp(req)}`, max, windowMs)) throw httpError(429, "too_many_requests"); };
 
-function toState(rows) {
-  const state = {};
-  for (const r of rows) {
-    try { state[r.key] = JSON.parse(r.value); } catch { /* bỏ qua bản ghi hỏng */ }
-  }
-  return state;
+function securityHeaders(res) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (auth.cookieSecure()) res.setHeader("Strict-Transport-Security", "max-age=15552000");
 }
-function send(res, code, body) {
-  res.writeHead(code, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET,PUT,POST,DELETE,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-  });
-  res.end(JSON.stringify(body));
+// Chặn gửi chéo trang (CSRF): yêu cầu thay đổi dữ liệu phải đến từ chính website này
+function originCheck(req) {
+  const o = req.headers.origin;
+  if (!o) return;
+  let host;
+  try { host = new URL(o).host; } catch { throw httpError(403, "forbidden"); }
+  if (host !== (req.headers["x-forwarded-host"] || req.headers.host)) throw httpError(403, "forbidden");
 }
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > MAX_BODY) { reject(new Error("too_large")); req.destroy(); return; }
-      chunks.push(c);
+
+const MIME_STATIC = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".json": "application/json", ".webp": "image/webp", ".woff2": "font/woff2", ".txt": "text/plain" };
+function serveStatic(req, res, pathname) {
+  if (!fs.existsSync(DIST)) return sendJson(res, 404, { error: "frontend_not_built" });
+  let file = path.normalize(path.join(DIST, decodeURIComponent(pathname)));
+  if (!file.startsWith(DIST)) return sendJson(res, 403, { error: "forbidden" });
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html"); // SPA
+  const immutable = file.includes(`${path.sep}assets${path.sep}`);
+  res.writeHead(200, { "Content-Type": MIME_STATIC[path.extname(file)] || "application/octet-stream", "Cache-Control": immutable ? "public, max-age=31536000, immutable" : "no-cache" });
+  fs.createReadStream(file).pipe(res);
+}
+
+async function handle(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const p = url.pathname;
+  const m = req.method;
+  securityHeaders(res);
+  if (!p.startsWith("/api/")) return serveStatic(req, res, p);
+  if (m !== "GET" && m !== "HEAD") originCheck(req);
+  const user = auth.userFromRequest(req);
+  let g;
+
+  if (p === "/api/health") return sendJson(res, 200, { ok: true, time: Date.now() });
+
+  // ----- khởi tạo & đồng bộ -----
+  if (p === "/api/bootstrap" && m === "GET") {
+    if (user) auth.maybeStatement(user);
+    return sendJson(res, 200, {
+      me: user ? auth.meView(user) : null,
+      state: stateFor(user),
+      config: { voices: actions.VOICES, ttsConfigured: user?.role === "admin" ? !!(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION) : false },
+      time: Date.now(),
     });
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-    req.on("error", reject);
-  });
-}
-
-function readRaw(req, max) {
-  return new Promise((resolve, reject) => {
-    let size = 0;
-    const chunks = [];
-    req.on("data", (c) => {
-      size += c.length;
-      if (size > max) { reject(new Error("too_large")); req.destroy(); return; }
-      chunks.push(c);
-    });
-    req.on("end", () => resolve(Buffer.concat(chunks)));
-    req.on("error", reject);
-  });
-}
-
-// Phát file âm thanh có hỗ trợ Range (tua nhanh trong trình phát)
-function streamMedia(req, res, file) {
-  const full = path.join(mediaDir, file);
-  if (!fs.existsSync(full)) return send(res, 404, { error: "not_found" });
-  const size = fs.statSync(full).size;
-  const type = MIME[path.extname(file)] || "application/octet-stream";
-  const range = req.headers.range;
-  const base = { "Content-Type": type, "Accept-Ranges": "bytes", "Access-Control-Allow-Origin": "*" };
-  if (range) {
-    const m = /bytes=(\d*)-(\d*)/.exec(range);
-    const start = m && m[1] ? parseInt(m[1], 10) : 0;
-    const end = m && m[2] ? Math.min(parseInt(m[2], 10), size - 1) : size - 1;
-    res.writeHead(206, { ...base, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": end - start + 1 });
-    fs.createReadStream(full, { start, end }).pipe(res);
-  } else {
-    res.writeHead(200, { ...base, "Content-Length": size });
-    fs.createReadStream(full).pipe(res);
   }
+  if (p === "/api/state" && m === "GET") {
+    const keys = (url.searchParams.get("keys") || "").split(",").filter(Boolean);
+    return sendJson(res, 200, { state: stateFor(user, keys.length ? keys : null), time: Date.now() });
+  }
+  if (p === "/api/changes" && m === "GET") {
+    return sendJson(res, 200, { state: changesFor(user, Number(url.searchParams.get("since")) || 0), me: user ? auth.meView(user) : null, time: Date.now() });
+  }
+  if ((g = p.match(/^\/api\/state\/([^/]+)$/)) && m === "PUT") {
+    requireUser(user);
+    limit(req, "put", 240, 60000);
+    return sendJson(res, 200, applyPut(decodeURIComponent(g[1]), await readJson(req), user));
+  }
+
+  // ----- tài khoản -----
+  if (p === "/api/auth/register" && m === "POST") {
+    limit(req, "register", 10, 3600000);
+    const row = auth.register(await readJson(req, 100000));
+    auth.startSession(res, row.id);
+    return sendJson(res, 200, auth.meView(row));
+  }
+  if (p === "/api/auth/login" && m === "POST") {
+    const body = await readJson(req, 100000);
+    limit(req, "login", 30, 600000);
+    if (!rateLimit(`loginmail:${String(body.email || "").toLowerCase()}`, 8, 600000)) throw httpError(429, "too_many_requests");
+    const row = auth.login(body);
+    auth.startSession(res, row.id);
+    return sendJson(res, 200, auth.meView(row));
+  }
+  if (p === "/api/auth/logout" && m === "POST") { auth.endSession(req, res); return sendJson(res, 200, { ok: true }); }
+  if (p === "/api/me") {
+    requireUser(user);
+    if (m === "GET") return sendJson(res, 200, auth.meView(user));
+    if (m === "PATCH") return sendJson(res, 200, auth.meView(auth.patchMe(user, await readJson(req, 1000000))));
+    if (m === "DELETE") {
+      auth.deleteAccount(user, await readJson(req, 100000));
+      auth.endSession(req, res);
+      return sendJson(res, 200, { ok: true });
+    }
+  }
+  if (p === "/api/me/password" && m === "POST") { auth.changePassword(requireUser(user), await readJson(req, 100000)); return sendJson(res, 200, { ok: true }); }
+  if (p === "/api/me/author-request" && m === "POST") {
+    const body = await readJson(req, 100000);
+    return sendJson(res, 200, auth.meView(auth.requestAuthor(requireUser(user), body, body.lang)));
+  }
+  if ((g = p.match(/^\/api\/admin\/users\/([^/]+)\/author-status$/)) && m === "POST") {
+    requireAdmin(user);
+    auth.decideAuthor(decodeURIComponent(g[1]), (await readJson(req, 10000)).status);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // ----- mua sắm & Znit -----
+  if (p === "/api/orders" && m === "POST") {
+    limit(req, "order", 30, 3600000);
+    return sendJson(res, 200, actions.createOrder(requireUser(user), await readJson(req, 200000)));
+  }
+  if (p === "/api/vouchers/validate" && m === "POST") {
+    requireUser(user);
+    const b = await readJson(req, 10000);
+    return sendJson(res, 200, actions.checkVoucher(b.code, Number(b.subtotal) || 0));
+  }
+  if (p === "/api/points/me" && m === "GET") return sendJson(res, 200, points.meSummary(requireUser(user).id));
+  if (p === "/api/points/checkin" && m === "POST") {
+    const r = points.claimCheckin(requireUser(user).id);
+    if (!r) throw httpError(409, "already_checked_in");
+    return sendJson(res, 200, { ok: true, ...r });
+  }
+  if (p === "/api/points/frames/buy" && m === "POST") {
+    const r = points.buyFrame(requireUser(user).id, (await readJson(req, 10000)).id);
+    return sendJson(res, r.ok ? 200 : 400, r);
+  }
+  if (p === "/api/points/frames/equip" && m === "POST") return sendJson(res, 200, { ok: points.equipFrame(requireUser(user).id, (await readJson(req, 10000)).id) });
+  if (p === "/api/points/vouchers/redeem" && m === "POST") {
+    const r = points.redeemVoucher(requireUser(user).id, (await readJson(req, 10000)).id);
+    return sendJson(res, r.ok ? 200 : 400, r);
+  }
+
+  // ----- truyện cộng đồng & sách nói -----
+  if ((g = p.match(/^\/api\/stories\/([^/]+)\/hot$/)) && m === "POST") {
+    limit(req, "hot", 120, 60000);
+    return sendJson(res, 200, actions.trackHot(user, decodeURIComponent(g[1])));
+  }
+  if ((g = p.match(/^\/api\/chapters\/([^/]+)\/(read|unlock|ad-pass)$/)) && m === "POST") {
+    const id = decodeURIComponent(g[1]);
+    if (g[2] === "read") return sendJson(res, 200, actions.readReward(requireUser(user), id));
+    if (g[2] === "unlock") return sendJson(res, 200, actions.unlockChapter(requireUser(user), id));
+    limit(req, "adpass", 30, 60000);
+    return sendJson(res, 200, actions.adPass(id));
+  }
+  if ((g = p.match(/^\/api\/audio\/([^/]+)\/play$/)) && m === "POST") {
+    limit(req, "play", 120, 60000);
+    return sendJson(res, 200, actions.addAudioPlay(decodeURIComponent(g[1])));
+  }
+  if (p === "/api/admin/tts" && m === "POST") {
+    requireAdmin(user);
+    const b = await readJson(req, 200000);
+    return sendJson(res, 200, await actions.synthesize({ text: b.text, voice: b.voice, rate: b.rate }));
+  }
+  if (p === "/api/admin/media" && m === "POST") {
+    requireAdmin(user);
+    return sendJson(res, 200, actions.saveMedia(url.searchParams.get("name") || "", await readBuffer(req, actions.MAX_MEDIA)));
+  }
+  if ((g = p.match(/^\/api\/media\/([^/]+)$/)) && m === "GET") return actions.streamMedia(req, res, g[1]);
+
+  throw httpError(404, "not_found");
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, "http://localhost");
-  if (req.method === "OPTIONS") return send(res, 204, {});
-  try {
-    if (url.pathname === "/api/health") return send(res, 200, { ok: true, time: Date.now() });
-    if (url.pathname === "/api/state" && req.method === "GET") {
-      return send(res, 200, { state: toState(qAll.all()), time: Date.now() });
-    }
-    if (url.pathname === "/api/changes" && req.method === "GET") {
-      const since = Number(url.searchParams.get("since")) || 0;
-      return send(res, 200, { state: toState(qSince.all(since)), time: Date.now() });
-    }
-    if (url.pathname === "/api/media" && req.method === "POST") {
-      const name = url.searchParams.get("name") || "";
-      const ext = path.extname(name).toLowerCase();
-      if (!MIME[ext]) return send(res, 400, { error: "unsupported_type" });
-      const buf = await readRaw(req, MAX_MEDIA);
-      const file = `${crypto.randomUUID()}${ext}`;
-      fs.writeFileSync(path.join(mediaDir, file), buf);
-      return send(res, 200, { url: `/api/media/${file}` });
-    }
-    const mm = url.pathname.match(/^\/api\/media\/([^/]+)$/);
-    if (mm && req.method === "GET") {
-      if (!MEDIA_RE.test(mm[1])) return send(res, 400, { error: "invalid_file" });
-      return streamMedia(req, res, mm[1]);
-    }
-    const m = url.pathname.match(/^\/api\/state\/(.+)$/);
-    if (m) {
-      const key = decodeURIComponent(m[1]);
-      if (!KEY_RE.test(key)) return send(res, 400, { error: "invalid_key" });
-      if (req.method === "PUT") {
-        const body = JSON.parse(await readBody(req));
-        qUpsert.run(key, JSON.stringify(body.value), Date.now());
-        return send(res, 200, { ok: true });
-      }
-      if (req.method === "DELETE") {
-        qDelete.run(key);
-        return send(res, 200, { ok: true });
-      }
-    }
-    send(res, 404, { error: "not_found" });
-  } catch (e) {
-    send(res, e.message === "too_large" ? 413 : 400, { error: e.message });
+  try { await handle(req, res); } catch (e) {
+    const status = e.status || 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? "server_error" : e.message });
+    else res.end();
   }
 });
-
 server.listen(PORT, () => {
-  console.log(`Zenith Books server đang chạy: http://localhost:${PORT}  (DB: server/data/zenith.db)`);
+  console.log(`Zenith Books chạy tại http://localhost:${PORT} (${PROD ? "production" : "development"})`);
+  if (!fs.existsSync(DIST)) console.log("Giao diện chưa build (dist/). Dev: chạy `npm run dev` ở thư mục gốc; Production: `npm run build`.");
 });
+for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => { server.close(); db.close(); process.exit(0); });

@@ -423,34 +423,36 @@ function DisplayInfoSection() {
 
 function SecuritySection() {
   const { currentUser, changePassword, deleteAccount } = useAuth();
-  const { t } = useLang();
+  const { t, te } = useLang();
   const { showToast } = useToast();
-  const navigate = useNavigate();
+  const [delPw, setDelPw] = useState("");
+  const [delError, setDelError] = useState("");
   const [pwForm, setPwForm] = useState({ current: "", next: "", confirm: "" });
   const [pwError, setPwError] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const handlePwChange = (e) => setPwForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
-  const handlePwSubmit = (e) => {
+  const handlePwSubmit = async (e) => {
     e.preventDefault();
     setPwError("");
     if (pwForm.next !== pwForm.confirm) {
       setPwError(t("password_mismatch"));
       return;
     }
-    const res = changePassword(pwForm.current, pwForm.next);
+    const res = await changePassword(pwForm.current, pwForm.next);
     if (!res.ok) {
-      setPwError(t(res.error));
+      setPwError(te(res.error));
       return;
     }
     setPwForm({ current: "", next: "", confirm: "" });
     showToast(t("password_changed"));
   };
 
-  const handleDelete = () => {
-    deleteAccount();
-    navigate("/");
+  const handleDelete = async () => {
+    setDelError("");
+    const res = await deleteAccount(delPw); // thành công: máy chủ xoá tài khoản và trang tự về trang chủ
+    if (!res.ok) setDelError(te(res.error));
   };
 
   return (
@@ -478,7 +480,7 @@ function SecuritySection() {
               name="next"
               value={pwForm.next}
               onChange={handlePwChange}
-              minLength={6}
+              minLength={8}
               required
             />
           </div>
@@ -489,7 +491,7 @@ function SecuritySection() {
               name="confirm"
               value={pwForm.confirm}
               onChange={handlePwChange}
-              minLength={6}
+              minLength={8}
               required
             />
           </div>
@@ -512,6 +514,11 @@ function SecuritySection() {
         <div className="modal-overlay" onClick={() => setConfirmDelete(false)}>
           <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
             <p>{t("settings_delete_confirm")}</p>
+            <div className="form-field" style={{ textAlign: "left" }}>
+              <label>{t("password")}</label>
+              <input type="password" value={delPw} onChange={(e) => setDelPw(e.target.value)} autoFocus />
+            </div>
+            {delError && <p className="form-error">{delError}</p>}
             <div className="form-actions">
               <button className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>
                 {t("admin_cancel")}
@@ -533,7 +540,7 @@ function SecuritySection() {
 function RewardsTab() {
   const { currentUser } = useAuth();
   const { balanceOf, lifetimeOf, profileOf, entriesOf, buyFrame, equipFrame, redeemVoucher, frameUnlocked } = usePoints();
-  const { t, lang } = useLang();
+  const { t, te, lang } = useLang();
   const { showToast } = useToast();
   const uidv = currentUser.id;
   const balance = balanceOf(uidv);
@@ -543,9 +550,10 @@ function RewardsTab() {
   const prof = profileOf(uidv);
   const pct = nextTier ? Math.min(100, ((lifetime - tier.min) / (nextTier.min - tier.min)) * 100) : 100;
 
-  const report = (res, okMsg) => {
+  const report = async (promise, okMsg) => {
+    const res = await promise;
     if (res.ok) showToast(okMsg);
-    else if (res.error) showToast(t(res.error));
+    else if (res.error) showToast(te(res.error));
   };
 
   const FrameCard = ({ f }) => {

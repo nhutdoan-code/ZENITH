@@ -12,8 +12,8 @@ export default function CheckinPanel({ onClaimed }) {
   const { showToast } = useToast();
   const st = checkinState(currentUser.id);
 
-  const claim = () => {
-    const res = claimCheckin();
+  const claim = async () => {
+    const res = await claimCheckin();
     if (res.ok) {
       showToast(t("checkin_done").replace("{n}", res.reward));
       onClaimed && onClaimed(res);

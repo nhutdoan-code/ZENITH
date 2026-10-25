@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAudio } from "../context/AudioContext";
 import { GENRES } from "../context/StoriesContext";
 import { useLang } from "../context/LangContext";
+import { useAuth } from "../context/AuthContext";
 import Pagination from "../components/Pagination";
 import { StoryCover, GenreChips } from "./Stories";
 import { fmtTime } from "../utils/tts";
@@ -12,6 +13,7 @@ const PAGE_SIZE = 8;
 export default function AudioList() {
   const { books, totalDuration, likeCount } = useAudio();
   const { t } = useLang();
+  const { currentUser } = useAuth();
   const [q, setQ] = useState("");
   const [genre, setGenre] = useState("");
   const [page, setPage] = useState(1);
@@ -30,6 +32,9 @@ export default function AudioList() {
       <p className="rankings-sub">{t("audio_subtitle")}</p>
 
       <div className="stories-toolbar">
+        {currentUser?.role === "admin" && (
+          <Link to="/admin/audio?new=1" className="btn btn-primary">+ {t("aud_add")}</Link>
+        )}
         <input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={t("audio_search")} />
         <select value={genre} onChange={(e) => { setGenre(e.target.value); setPage(1); }}>
           <option value="">{t("st_all_genres")}</option>

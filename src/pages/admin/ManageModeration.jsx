@@ -3,33 +3,24 @@ import { useAuth } from "../../context/AuthContext";
 import { useStories } from "../../context/StoriesContext";
 import { useLang } from "../../context/LangContext";
 import { useToast } from "../../context/ToastContext";
-import { useMail } from "../../context/MailContext";
-import { composeMail } from "../../utils/mailTemplates";
 
 export default function ManageModeration() {
   const { users, setAuthorStatus } = useAuth();
   const { chapters, stories, moderateChapter } = useStories();
   const { t } = useLang();
   const { showToast } = useToast();
-  const { sendMail } = useMail();
   const [reasons, setReasons] = useState({});
   const [open, setOpen] = useState(null);
 
   const pendingAuthors = users.filter((u) => u.authorStatus === "pending");
 
-  // Gửi email (mô phỏng) tới email liên hệ của người đăng ký, theo ngôn ngữ họ dùng khi đăng ký
-  const decide = (u, status) => {
-    setAuthorStatus(u.id, status);
-    const p = u.authorProfile || {};
-    const mail = composeMail(p.lang || "vi", status === "approved" ? "approved" : "rejected", {
-      name: p.fullName || u.name,
-      pen: u.penName,
-      site: "Zenith Books",
-    });
-    sendMail({ userId: u.id, to: p.contactEmail || u.email, ...mail });
-    showToast("✓");
-  };
   const pendingChapters = chapters.filter((c) => c.status === "pending");
+
+  // Máy chủ cập nhật trạng thái và tự gửi email chúc mừng / từ chối vào Hộp thư của người đăng ký
+  const decide = async (u, status) => {
+    const res = await setAuthorStatus(u.id, status);
+    showToast(res.ok ? "✓" : res.error);
+  };
 
   return (
     <div>
