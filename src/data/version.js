@@ -1,9 +1,20 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "1.8.0";
+export const APP_VERSION = "2.0.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.0.0",
+    date: "2026-08-31",
+    notes: [
+      "Backend thật: máy chủ Node + SQLite lưu toàn bộ dữ liệu; web không còn chạy bằng localStorage; sẵn sàng gắn domain (xem DEPLOY.md)",
+      "Tài khoản an toàn: mật khẩu băm scrypt, phiên đăng nhập cookie HttpOnly, phân quyền theo vai trò và theo từng bản ghi",
+      "Luật Znit chạy ở máy chủ (điểm danh theo giờ Việt Nam, thưởng đọc/bình luận/đánh giá/mua hàng, độ hot, chương VIP, đơn hàng, tồn kho, mã giảm giá) — không thể gian lận từ trình duyệt",
+      "Sách nói dùng Microsoft Azure TTS (giọng Hoài My) gọi từ máy chủ; trình phát MP3 tua được; sửa lỗi tua; admin có nút Thêm/Sửa sách nói ngay trên trang Sách nói",
+      "Đặt hàng cần đăng nhập; email xác nhận/chúc mừng tác giả và báo cáo tháng do máy chủ tạo (Hộp thư trong ứng dụng)",
+    ],
+  },
   {
     version: "1.8.0",
     date: "2026-08-30",

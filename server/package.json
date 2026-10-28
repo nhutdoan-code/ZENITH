@@ -1,8 +1,17 @@
 {
   "name": "zenith-books-server",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "scripts": { "start": "node index.js" },
-  "dependencies": { "better-sqlite3": "^11.7.0" }
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.7.0",
+    "zenith-books": "file:.."
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
 }

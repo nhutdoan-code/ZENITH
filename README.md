@@ -32,76 +32,17 @@ Website bán sách trực tuyến chuyên nghiệp, xây dựng bằng **React +
 
 Bạn cũng có thể tạo tài khoản khách hàng mới ở trang **Đăng ký**.
 
-## 🗄️ Lưu dữ liệu vào cơ sở dữ liệu (máy chủ)
-
-Dữ liệu (tài khoản, sách, đơn hàng, truyện, Znit, hộp thư…) được lưu vào **SQLite** (`server/data/zenith.db`) khi máy chủ chạy:
+## 🚀 Chạy dự án (phát triển)
 
 ```bash
-# Terminal 1 — máy chủ dữ liệu (cổng 3001)
-cd server && npm install && npm start
-
-# Terminal 2 — giao diện
-npm install && npm run dev
+npm run setup          # cài thư viện cho giao diện + máy chủ
+npm run server         # terminal 1 — máy chủ API + SQLite (cổng 3001)
+npm run dev            # terminal 2 — giao diện (cổng 5173, tự chuyển /api sang máy chủ)
 ```
+Tài khoản demo (chỉ khi KHÔNG đặt NODE_ENV=production): admin@zenith.com / admin123 · customer@zenith.com / customer123 · author@zenith.com / author123.
 
-- Không bật máy chủ → app tự chạy **chế độ offline** (lưu tạm trong trình duyệt); chân trang hiển thị trạng thái kết nối.
-- ⚠️ Máy chủ hiện là **bản demo**: chưa có đăng nhập/phân quyền phía máy chủ và mật khẩu chưa được băm. Cần bổ sung trước khi chạy thật.
-- Sách nói: file âm thanh tải lên được lưu ở `server/data/media/` (cần máy chủ đang chạy). Giọng đọc AI dùng bộ đọc có sẵn của trình duyệt/thiết bị.
-- Email trong Hộp thư là **mô phỏng** (lưu vào DB, chưa gửi ra ngoài).
-- Dữ liệu ghi theo kiểu "bản ghi cuối cùng thắng": nhiều người sửa cùng lúc có thể ghi đè nhau.
+## 🌐 Đưa lên domain thật
+Xem **DEPLOY.md** (biến môi trường trong `.env.example`, systemd, Caddy/Nginx, Docker, sao lưu, danh sách việc cần làm trước khi mở cho khách).
 
-## 🚀 Chạy dự án
-
-```bash
-npm install
-npm run dev
-```
-
-Build bản production:
-
-```bash
-npm run build
-npm run preview
-```
-
-## 🗂️ Cấu trúc thư mục
-
-```
-src/
-  data/            # Dữ liệu gốc: books.js (kho sách), translations.js (i18n)
-  context/         # State toàn cục: Theme, Lang, Auth, Books, Cart, Orders, Toast
-  components/      # Header, Footer, BookCard, Pagination, AIAssistant, BookFormModal...
-  pages/           # Home, Shop, BookDetail, Cart, Checkout, Login, Register, Account
-  pages/admin/     # Dashboard, ManageBooks, ManageOrders, ManageUsers
-  utils/           # helpers.js (localStorage, format tiền), aiRecommend.js (gợi ý AI)
-public/books/      # Ảnh bìa sách
-```
-
-## 🎨 Bảng màu
-
-| Vai trò | Mã màu |
-|---|---|
-| Background | `#181818` |
-| Card | `#242424` |
-| Text | `#ECECEC` |
-| Accent | `#D97706` |
-
-Chế độ sáng dùng tông giấy ấm tương ứng, giữ nguyên màu nhấn `#D97706`.
-
-## 🧠 Về tính năng "Hỏi AI"
-
-Bộ gợi ý hiện tại là một **bộ so khớp từ khóa + trọng số chạy hoàn toàn trên trình duyệt** (không tốn phí API, không cần internet), hiểu được các yêu cầu như:
-
-- "sách kinh dị dưới 300k"
-- "một cuốn fantasy nhẹ nhàng cho ngày mưa"
-- "giống Harry Potter"
-
-Nếu muốn nâng cấp thành AI thực sự (ví dụ gọi Claude API), chỉ cần thay nội dung hàm `recommendBooks()` trong `src/utils/aiRecommend.js` bằng một lệnh gọi API, giao diện `AIAssistant.jsx` không cần thay đổi.
-
-## 📦 Lưu ý về dữ liệu
-
-Toàn bộ sách/đơn hàng/tài khoản được khởi tạo từ các file JS trong `src/data/` rồi đồng bộ hai chiều với `localStorage` của trình duyệt. Điều này có nghĩa:
-
-- Không cần cài đặt database
-- Dữ liệu được giữ lại giữa các lần tải lại trang (trên cùng một trình duyệt)
-- Xoá bộ nhớ đệm trình duyệt (hoặc dùng chế độ ẩn danh) sẽ đưa dữ liệu về trạng thái mặc định ban đầu
+## 🔊 Sách nói
+Chỉ quản trị viên đăng tải. Giọng đọc AI dùng **Microsoft Azure TTS** (mặc định tiếng Việt: Hoài My) — đặt `AZURE_SPEECH_KEY` và `AZURE_SPEECH_REGION` trên máy chủ. Có thể tải lên file thu sẵn thay thế.
