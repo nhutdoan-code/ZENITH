@@ -36,7 +36,8 @@ Bạn cũng có thể tạo tài khoản khách hàng mới ở trang **Đăng k
 
 ```bash
 npm run setup          # cài thư viện cho giao diện + máy chủ
-npm run server         # terminal 1 — máy chủ API + SQLite (cổng 3001)
+# cần PostgreSQL chạy sẵn (hoặc: docker compose up -d postgres) và biến DATABASE_URL, xem .env.example
+npm run server         # terminal 1 — máy chủ API (cổng 3001), tự chạy migration + seed demo
 npm run dev            # terminal 2 — giao diện (cổng 5173, tự chuyển /api sang máy chủ)
 ```
 Tài khoản demo (chỉ khi KHÔNG đặt NODE_ENV=production): admin@zenith.com / admin123 · customer@zenith.com / customer123 · author@zenith.com / author123.

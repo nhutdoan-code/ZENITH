@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { db, monthOf, kvGet } from "./db.js";
+import { db, monthOf, tx } from "./db.js";
 import { cookieHeader, httpError, parseCookies } from "./http.js";
 import { isoNow, sha256, uid } from "./util.js";
 import { composeMail, sendMail } from "./mail.js";
@@ -30,21 +30,29 @@ const DEFAULT_DATA = {
   name: "", avatar: "", addresses: [], phone: "", dob: "", gender: "", bio: "", showEmail: false,
   authorStatus: "none", penName: "", authorProfile: null,
 };
-const parseData = (row) => ({ ...DEFAULT_DATA, ...JSON.parse(row.data || "{}") });
-export const sanitizeUser = (row) => ({ id: row.id, email: row.email, role: row.role, createdAt: row.created_at, ...parseData(row) });
+export const parseData = (row) => ({ ...DEFAULT_DATA, ...(row.data || {}) });
+const createdIso = (row) => new Date(row.created_at).toISOString();
+export const sanitizeUser = (row) => ({ id: row.id, email: row.email, role: row.role, createdAt: createdIso(row), emailVerified: !!row.email_verified_at, ...parseData(row) });
 export const publicUser = (row) => {
   const d = parseData(row);
   return { id: row.id, name: d.name, avatar: d.avatar, penName: d.penName, role: row.role, authorStatus: d.authorStatus === "approved" ? "approved" : "none" };
 };
-export const getUserById = (id) => db.prepare("SELECT * FROM users WHERE id = ?").get(id);
-const getUserByEmail = (email) => db.prepare("SELECT * FROM users WHERE email = ?").get(email.trim().toLowerCase());
-export const allUsers = () => db.prepare("SELECT * FROM users ORDER BY created_at").all();
-const saveData = (id, data) => db.prepare("UPDATE users SET data = ? WHERE id = ?").run(JSON.stringify(data), id);
+export const getUserById = (id) => db.one("SELECT * FROM users WHERE id = $1", [id]);
+const getUserByEmail = (email) => db.one("SELECT * FROM users WHERE lower(email) = lower($1)", [email.trim()]);
+export const allUsers = () => db.q("SELECT * FROM users ORDER BY created_at");
+const saveData = (id, data) => db.run("UPDATE users SET data = $2 WHERE id = $1", [id, JSON.stringify(data)]);
 
-export function createUser({ id, name, email, password, role = "customer", data = {} }) {
+export async function createUser({ id, name, email, password, role = "customer", data = {}, verified = false }) {
   const uidv = id || uid("user");
-  db.prepare("INSERT INTO users (id, email, password_hash, role, created_at, data) VALUES (?,?,?,?,?,?)")
-    .run(uidv, email.trim().toLowerCase(), hashPassword(password), role, isoNow(), JSON.stringify({ ...DEFAULT_DATA, name, ...data }));
+  try {
+    await db.run(
+      "INSERT INTO users (id, email, password_hash, role, email_verified_at, data) VALUES ($1,$2,$3,$4,$5,$6)",
+      [uidv, email.trim().toLowerCase(), hashPassword(password), role, verified ? new Date() : null, JSON.stringify({ ...DEFAULT_DATA, name, ...data })]
+    );
+  } catch (e) {
+    if (e.code === "23505") throw httpError(409, "register_error");
+    throw e;
+  }
   return getUserById(uidv);
 }
 
@@ -53,27 +61,28 @@ function appendCookie(res, value) {
   const prev = res.getHeader("Set-Cookie");
   res.setHeader("Set-Cookie", prev ? [].concat(prev, value) : value);
 }
-export function startSession(res, userId) {
+export async function startSession(res, userId) {
   const token = crypto.randomBytes(32).toString("hex");
-  const now = Date.now();
-  db.prepare("INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?,?,?,?)").run(sha256(token), userId, now, now + SESSION_MS);
+  await db.run("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)", [sha256(token), userId, new Date(Date.now() + SESSION_MS)]);
   appendCookie(res, cookieHeader(COOKIE, token, { maxAgeSec: SESSION_MS / 1000, secure: cookieSecure() }));
 }
-export function endSession(req, res) {
-  const token = parseCookies(req)[COOKIE];
-  if (token) db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
+export const sessionHashOf = (req) => { const t = parseCookies(req)[COOKIE]; return t ? sha256(t) : null; };
+export async function endSession(req, res) {
+  const h = sessionHashOf(req);
+  if (h) await db.run("DELETE FROM sessions WHERE token_hash = $1", [h]);
   appendCookie(res, cookieHeader(COOKIE, "", { maxAgeSec: 0, secure: cookieSecure() }));
 }
-export function userFromRequest(req) {
-  const token = parseCookies(req)[COOKIE];
-  if (!token) return null;
-  const hash = sha256(token);
-  const s = db.prepare("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?").get(hash);
-  if (!s || s.expires_at < Date.now()) return null;
-  if (s.expires_at - Date.now() < SESSION_MS - 86400000) db.prepare("UPDATE sessions SET expires_at = ? WHERE token_hash = ?").run(Date.now() + SESSION_MS, hash);
-  return getUserById(s.user_id) || null;
+export async function userFromRequest(req) {
+  const hash = sessionHashOf(req);
+  if (!hash) return null;
+  const s = await db.one("SELECT user_id, expires_at FROM sessions WHERE token_hash = $1", [hash]);
+  if (!s || new Date(s.expires_at).getTime() < Date.now()) return null;
+  if (new Date(s.expires_at).getTime() - Date.now() < SESSION_MS - 86400000) {
+    await db.run("UPDATE sessions SET expires_at = $2 WHERE token_hash = $1", [hash, new Date(Date.now() + SESSION_MS)]);
+  }
+  return getUserById(s.user_id);
 }
-setInterval(() => db.prepare("DELETE FROM sessions WHERE expires_at < ?").run(Date.now()), 3600000).unref();
+export const purgeSessions = () => db.run("DELETE FROM sessions WHERE expires_at < now()");
 
 // ===== Kiểm tra đầu vào =====
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -89,23 +98,22 @@ export function ageOf(dobStr) {
 }
 
 // ===== Hành động tài khoản =====
-export function register(body) {
+export async function register(body) {
   const name = str(body.name, 80);
   const email = str(body.email, 200).toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
   if (!name || !EMAIL_RE.test(email)) throw httpError(400, "invalid_input");
   if (password.length < 8 || password.length > 200) throw httpError(400, "password_too_short");
-  if (getUserByEmail(email)) throw httpError(409, "register_error");
   return createUser({ name, email, password });
 }
-export function login(body) {
-  const row = getUserByEmail(str(body.email, 200));
+export async function login(body) {
+  const row = await getUserByEmail(str(body.email, 200));
   // luôn băm một lần để thời gian phản hồi không lộ email có tồn tại hay không
   const ok = row ? verifyPassword(String(body.password || ""), row.password_hash) : (verifyPassword("x", "scrypt$AAAAAAAAAAAAAAAAAAAAAA==$AA=="), false);
   if (!ok) throw httpError(401, "login_error");
   return row;
 }
-export function patchMe(user, body) {
+export async function patchMe(user, body) {
   const d = parseData(user);
   if ("name" in body) { const n = str(body.name, 80); if (!n) throw httpError(400, "invalid_input"); d.name = n; }
   if ("phone" in body) d.phone = str(body.phone, 30);
@@ -124,26 +132,27 @@ export function patchMe(user, body) {
       address: str(a.address, 200), city: str(a.city, 80), isDefault: !!a.isDefault,
     }));
   }
-  saveData(user.id, d);
+  await saveData(user.id, d);
   return getUserById(user.id);
 }
-export function changePassword(user, body) {
+// Đổi mật khẩu → thu hồi mọi phiên đăng nhập khác (chỉ giữ phiên hiện tại)
+export async function changePassword(user, body, currentHash) {
   if (!verifyPassword(String(body.current || ""), user.password_hash)) throw httpError(400, "wrong_current_password");
   const next = String(body.next || "");
   if (next.length < 8 || next.length > 200) throw httpError(400, "password_too_short");
-  db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hashPassword(next), user.id);
+  await tx(async () => {
+    await db.run("UPDATE users SET password_hash = $2 WHERE id = $1", [user.id, hashPassword(next)]);
+    await db.run("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [user.id, currentHash || ""]);
+  });
 }
-export function deleteAccount(user, body) {
+export async function deleteAccount(user, body) {
   if (!verifyPassword(String(body.password || ""), user.password_hash)) throw httpError(400, "wrong_current_password");
-  if (user.role === "admin" && db.prepare("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'").get().n <= 1) throw httpError(400, "last_admin");
-  db.transaction(() => {
-    ["sessions", "ledger", "reads", "unlocks", "point_profiles"].forEach((t) => db.prepare(`DELETE FROM ${t} WHERE user_id = ?`).run(user.id));
-    db.prepare("DELETE FROM users WHERE id = ?").run(user.id);
-  })();
+  if (user.role === "admin" && (await db.one("SELECT COUNT(*) AS n FROM users WHERE role = 'admin'")).n <= 1) throw httpError(400, "last_admin");
+  await db.run("DELETE FROM users WHERE id = $1", [user.id]); // các bảng liên quan tự xoá theo (ON DELETE CASCADE / SET NULL)
 }
 
 // ===== Đăng ký quyền tác giả (từ 18 tuổi) + email xác nhận =====
-export function requestAuthor(user, body, lang) {
+export async function requestAuthor(user, body, lang) {
   const d = parseData(user);
   if (d.authorStatus === "pending" || d.authorStatus === "approved") throw httpError(400, "invalid_input");
   const p = {
@@ -156,47 +165,45 @@ export function requestAuthor(user, body, lang) {
   d.penName = p.penName;
   d.authorProfile = { ...p, contractVersion: "0.1" };
   d.authorAgreedAt = isoNow();
-  saveData(user.id, d);
-  sendMail({ userId: user.id, to: p.contactEmail, ...composeMail(p.lang, "pending", { name: p.fullName, pen: p.penName, site: "Zenith Books" }) });
+  await saveData(user.id, d);
+  await sendMail({ userId: user.id, to: p.contactEmail, ...composeMail(p.lang, "pending", { name: p.fullName, pen: p.penName, site: "Zenith Books" }) });
   return getUserById(user.id);
 }
-export function decideAuthor(targetId, status) {
+export async function decideAuthor(targetId, status) {
   if (!["approved", "rejected"].includes(status)) throw httpError(400, "invalid_input");
-  const row = getUserById(targetId);
+  const row = await getUserById(targetId);
   if (!row) throw httpError(404, "not_found");
   const d = parseData(row);
   if (d.authorStatus !== "pending") throw httpError(400, "invalid_input");
   d.authorStatus = status;
   if (status === "approved") d.authorApprovedAt = isoNow();
-  saveData(row.id, d);
+  await saveData(row.id, d);
   const p = d.authorProfile || {};
-  sendMail({
+  await sendMail({
     userId: row.id, to: p.contactEmail || row.email,
     ...composeMail(p.lang || "vi", status === "approved" ? "approved" : "rejected", { name: p.fullName || d.name, pen: d.penName, site: "Zenith Books" }),
   });
 }
 
 // ===== Báo cáo tháng gửi vào Hộp thư (tạo khi tác giả mở app sang tháng mới) =====
-export function maybeStatement(user) {
+export async function maybeStatement(user) {
   const d = parseData(user);
   if (d.authorStatus !== "approved") return;
   const cur = monthOf();
-  const row = db.prepare("SELECT data FROM point_profiles WHERE user_id = ?").get(user.id);
-  const prof = row ? JSON.parse(row.data) : {};
-  if (prof.stmtMonth === cur) return;
-  db.prepare("INSERT INTO point_profiles (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data")
-    .run(user.id, JSON.stringify({ ...prof, stmtMonth: cur }));
+  // Đánh dấu nguyên tử: chỉ một yêu cầu đầu tiên trong tháng được gửi
+  const claimed = await db.run(
+    `INSERT INTO point_accounts (user_id, stmt_month) VALUES ($1, $2)
+     ON CONFLICT (user_id) DO UPDATE SET stmt_month = EXCLUDED.stmt_month WHERE point_accounts.stmt_month IS DISTINCT FROM EXCLUDED.stmt_month`, [user.id, cur]);
+  if (!claimed) return;
   if (d.authorApprovedAt && monthOf(new Date(d.authorApprovedAt)) === cur) return; // vừa được duyệt trong tháng này
   const prevDate = new Date();
   prevDate.setUTCDate(1);
   prevDate.setUTCMonth(prevDate.getUTCMonth() - 1);
   const prev = monthOf(prevDate);
-  const ids = kvGet("zenith_stories", []).filter((s) => s.authorId === user.id).map((s) => s.id);
-  let hot = 0;
-  ids.forEach((sid) => { hot += db.prepare("SELECT COALESCE(SUM(n),0) AS v FROM hot WHERE story_id = ? AND day LIKE ?").get(sid, `${prev}%`).v; });
-  const znit = db.prepare("SELECT COALESCE(SUM(delta),0) AS v FROM ledger WHERE user_id = ? AND reason = 'hot' AND day LIKE ?").get(user.id, `${prev}%`).v;
+  const hot = (await db.one("SELECT COALESCE(SUM(h.n),0) AS v FROM hot_daily h JOIN stories s ON s.id = h.story_id WHERE s.author_id = $1 AND to_char(h.day,'YYYY-MM') = $2", [user.id, prev])).v;
+  const znit = (await db.one("SELECT COALESCE(SUM(delta),0) AS v FROM point_transactions WHERE user_id = $1 AND reason = 'hot' AND to_char(day,'YYYY-MM') = $2", [user.id, prev])).v;
   const p = d.authorProfile || {};
   const [y, m] = prev.split("-");
-  sendMail({ userId: user.id, to: p.contactEmail || user.email, ...composeMail(p.lang || "vi", "stmt", { name: p.fullName || d.name, month: `${m}/${y}`, hot, znit, site: "Zenith Books" }) });
+  await sendMail({ userId: user.id, to: p.contactEmail || user.email, ...composeMail(p.lang || "vi", "stmt", { name: p.fullName || d.name, month: `${m}/${y}`, hot, znit, site: "Zenith Books" }) });
 }
-export const meView = (user) => ({ user: sanitizeUser(user), points: meSummary(user.id) });
+export const meView = async (user) => ({ user: sanitizeUser(user), points: await meSummary(user.id) });

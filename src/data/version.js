@@ -1,9 +1,19 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "2.1.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.1.0",
+    date: "2026-09-01",
+    notes: [
+      "Chuyển cơ sở dữ liệu từ SQLite sang PostgreSQL với schema quan hệ đầy đủ: khoá ngoại, ràng buộc CHECK/UNIQUE, chỉ mục, migration có đánh số",
+      "Đặt hàng chạy trong một giao dịch có khoá hàng: nhiều người mua cuốn cuối cùng cùng lúc chỉ một người thành công, tồn kho không bao giờ âm; voucher và điểm danh cũng an toàn khi song song",
+      "Đổi mật khẩu thu hồi các phiên đăng nhập khác; tách bảng Payment, VoucherUsage (nền cho phase thanh toán)",
+      "Script import dữ liệu từ SQLite cũ sang PostgreSQL (giữ mật khẩu đã băm, bỏ qua bản ghi mồ côi và báo cáo)",
+    ],
+  },
   {
     version: "2.0.0",
     date: "2026-08-31",

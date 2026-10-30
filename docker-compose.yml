@@ -1,10 +1,36 @@
 services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: zenith
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?dat POSTGRES_PASSWORD trong .env}
+      POSTGRES_DB: zenith
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zenith -d zenith"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   zenith:
     build: .
     restart: unless-stopped
-    ports: ["3001:3001"]
-    env_file: .env          # tạo từ .env.example
+    ports:
+      - "3001:3001"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://zenith:${POSTGRES_PASSWORD}@postgres:5432/zenith
+      DATA_DIR: /data
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
-      - zenith_data:/data   # DB + file âm thanh nằm ở đây — sao lưu volume này
+      - zenith_media:/data
+
 volumes:
-  zenith_data:
+  pg_data:
+  zenith_media:
