@@ -47,6 +47,8 @@ export async function tx(fn) {
 // ===== Phiên bản dữ liệu theo bộ sưu tập (cho đồng bộ thay đổi) =====
 export const touch = (key) =>
   db.run("INSERT INTO data_versions (key, updated_at) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET updated_at = EXCLUDED.updated_at", [key, Date.now()]);
+// Tuần tự (không Promise.all): trong giao dịch chỉ có một kết nối, truy vấn song song trên nó là sai/lỗi thời
+export const touchMany = async (keys) => { for (const k of keys) await touch(k); };
 export const changedKeys = async (since) => (await db.q("SELECT key FROM data_versions WHERE updated_at > $1", [since])).map((r) => r.key);
 
 // Múi giờ tính "ngày" (điểm danh, độ hot): mặc định giờ Việt Nam

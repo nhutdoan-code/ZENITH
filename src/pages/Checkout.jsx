@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -6,8 +6,11 @@ import { useOrders } from "../context/OrdersContext";
 import { useVouchers } from "../context/VouchersContext";
 import { useLang } from "../context/LangContext";
 import { formatVND } from "../utils/helpers";
+import { getBoot } from "../utils/storage";
 
 const SHIPPING_FEE = 25000;
+const METHOD_LABEL = { cod: "cod", bank: "bank_transfer", vnpay: "pay_vnpay", mock: "pay_mock" };
+const newKey = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `k${Date.now()}${Math.random().toString(36).slice(2, 10)}`);
 
 export default function Checkout() {
   const { items, subtotal, clearCart } = useCart();
@@ -15,6 +18,7 @@ export default function Checkout() {
   const { createOrder } = useOrders();
   const { validateVoucher } = useVouchers();
   const { t, te } = useLang();
+  const methods = getBoot().config.payments?.methods || ["cod", "bank"];
 
   const savedAddresses = currentUser?.addresses || [];
   const defaultAddr = savedAddresses.find((a) => a.isDefault) || savedAddresses[0] || null;
@@ -27,13 +31,30 @@ export default function Checkout() {
   const [voucherInput, setVoucherInput] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [voucherError, setVoucherError] = useState("");
-  const [placedOrder, setPlacedOrder] = useState(null);
-  const [placedZnit, setPlacedZnit] = useState(0);
+  const [placed, setPlaced] = useState(null); // kết quả đặt hàng từ máy chủ
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState("");
+  // Khoá idempotency: bấm đúp hoặc thử lại sau lỗi mạng dùng CÙNG khoá → máy chủ chỉ tạo một đơn
+  const keyRef = useRef(null);
 
-  // Đặt hàng cần tài khoản để lưu đơn, tích Znit và theo dõi trạng thái
-  if (!currentUser && !placedOrder) {
+  const applyVoucher = async (code, method) => {
+    const res = await validateVoucher(code, items, method);
+    if (!res.ok) {
+      setVoucherError(res.error === "voucher_min_order" ? t("voucher_min_order").replace("{amount}", formatVND(res.minOrder)) : te(res.error));
+      setAppliedVoucher(null);
+      return false;
+    }
+    setVoucherError("");
+    setAppliedVoucher({ code: res.code, discount: res.discount, type: res.type, freeShipping: res.freeShipping });
+    return true;
+  };
+  // Đổi phương thức thanh toán → kiểm tra lại voucher (có voucher chỉ áp dụng cho một số phương thức)
+  useEffect(() => {
+    if (appliedVoucher) applyVoucher(appliedVoucher.code, form.payment);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.payment]);
+
+  if (!currentUser && !placed) {
     return (
       <div className="container empty-state">
         <h2>{t("checkout_title")}</h2>
@@ -45,7 +66,7 @@ export default function Checkout() {
       </div>
     );
   }
-  if (items.length === 0 && !placedOrder) {
+  if (items.length === 0 && !placed) {
     return (
       <div className="container empty-state">
         <h2>{t("checkout_title")}</h2>
@@ -55,22 +76,11 @@ export default function Checkout() {
     );
   }
 
-  const isFreeship = appliedVoucher?.type === "freeship";
-  const shippingFee = isFreeship ? 0 : SHIPPING_FEE;
+  const shippingFee = appliedVoucher?.freeShipping ? 0 : SHIPPING_FEE;
   const discount = appliedVoucher?.discount || 0;
   const total = Math.max(0, subtotal + shippingFee - discount);
 
-  const handleApplyVoucher = async () => {
-    setVoucherError("");
-    if (!voucherInput.trim()) return;
-    const res = await validateVoucher(voucherInput, subtotal);
-    if (!res.ok) {
-      setVoucherError(res.error === "voucher_min_order" ? t("voucher_min_order").replace("{amount}", formatVND(res.minOrder)) : te(res.error));
-      setAppliedVoucher(null);
-      return;
-    }
-    setAppliedVoucher({ code: res.code, discount: res.discount, type: res.type });
-  };
+  const handleApplyVoucher = () => { if (voucherInput.trim()) applyVoucher(voucherInput.trim(), form.payment); };
   const handleRemoveVoucher = () => { setAppliedVoucher(null); setVoucherInput(""); setVoucherError(""); };
   const handleChange = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
   const handlePickAddress = (id) => {
@@ -82,35 +92,53 @@ export default function Checkout() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return; // chặn bấm đúp ngay ở giao diện (máy chủ vẫn có idempotency làm lớp bảo vệ thật)
     setOrderError("");
     setSubmitting(true);
-    // Giá, tồn kho, mã giảm giá và Znit thưởng đều do máy chủ tính lại
+    keyRef.current ||= newKey();
+    // Giá, tồn kho, voucher, tổng tiền và trạng thái thanh toán đều do máy chủ quyết định
     const res = await createOrder({
       items: items.map((i) => ({ id: i.id, qty: i.qty })),
       customer: { name: form.name, phone: form.phone, address: form.address, city: form.city },
-      paymentMethod: form.payment, voucherCode: appliedVoucher?.code || null,
+      paymentMethod: form.payment, voucherCode: appliedVoucher?.code || null, idempotencyKey: keyRef.current,
     });
     setSubmitting(false);
-    if (!res.ok) { setOrderError(te(res.error)); return; }
+    if (!res.ok) {
+      if (res.error !== "network_error") keyRef.current = null; // lỗi nghiệp vụ: yêu cầu chưa được áp dụng → lần sau dùng khoá mới
+      setOrderError(res.error === "voucher_min_order" ? t("voucher_min_order").replace("{amount}", "") : te(res.error));
+      return;
+    }
     if (saveAddress && selectedAddrId === "new") {
       addAddress({ label: t("address_label"), name: form.name, phone: form.phone, address: form.address, city: form.city, isDefault: savedAddresses.length === 0 });
     }
     clearCart();
-    setPlacedZnit(res.bonus || 0);
-    setPlacedOrder(res.order);
+    keyRef.current = null;
+    setPlaced(res);
+    if (res.redirectUrl) window.location.assign(res.redirectUrl); // thanh toán online: chuyển sang cổng thanh toán
   };
 
-  if (placedOrder) {
+  if (placed) {
+    const o = placed.order;
+    const pending = o.payment?.status === "PENDING";
     return (
       <div className="container empty-state success-state">
         <div className="success-icon">✓</div>
         <h2>{t("order_success_title")}</h2>
-        <p>{t("order_success_desc")}</p>
-        {placedZnit > 0 && <p className="znit-earned">{t("order_znit").replace("{n}", placedZnit)}</p>}
-        <p className="order-id-line">{t("order_id")}: <strong>{placedOrder.id}</strong> · {t("total")}: <strong>{formatVND(placedOrder.total)}</strong></p>
+        <p>{pending && placed.redirectUrl ? t("pay_redirecting") : t("order_success_desc")}</p>
+        {placed.instructions && (
+          <div className="bank-box">
+            <strong>{t("pay_bank_info_title")}</strong>
+            <div>{placed.instructions.bankName} · {placed.instructions.accountNo}</div>
+            <div>{placed.instructions.accountName}</div>
+            <div className="text-muted-sm">{t("pay_bank_note").replace("{id}", o.id)}</div>
+          </div>
+        )}
+        {placed.bonus > 0 && <p className="znit-earned">{t("order_znit").replace("{n}", placed.bonus)}</p>}
+        <p className="order-id-line">{t("order_id")}: <strong>{o.id}</strong> · {t("total")}: <strong>{formatVND(o.total)}</strong></p>
         <div className="hero-actions">
+          {placed.redirectUrl && <a href={placed.redirectUrl} className="btn btn-primary">{t("pay_now")}</a>}
           <Link to="/account?tab=orders" className="btn btn-outline">{t("my_orders")}</Link>
-          <Link to="/" className="btn btn-primary">{t("back_to_home")}</Link>
+          <Link to="/" className="btn btn-ghost">{t("back_to_home")}</Link>
         </div>
       </div>
     );
@@ -148,13 +176,14 @@ export default function Checkout() {
           )}
           <h3>{t("payment_method")}</h3>
           <div className="payment-options">
-            <label className={`payment-option ${form.payment === "cod" ? "active" : ""}`}>
-              <input type="radio" name="payment" value="cod" checked={form.payment === "cod"} onChange={handleChange} />{t("cod")}
-            </label>
-            <label className={`payment-option ${form.payment === "bank" ? "active" : ""}`}>
-              <input type="radio" name="payment" value="bank" checked={form.payment === "bank"} onChange={handleChange} />{t("bank_transfer")}
-            </label>
+            {methods.map((m) => (
+              <label key={m} className={`payment-option ${form.payment === m ? "active" : ""}`}>
+                <input type="radio" name="payment" value={m} checked={form.payment === m} onChange={handleChange} />
+                {t(METHOD_LABEL[m])}
+              </label>
+            ))}
           </div>
+          {form.payment === "mock" && <p className="form-error" style={{ marginTop: 8 }}>{t("pay_mock_warn")}</p>}
         </div>
 
         <aside className="cart-summary">
@@ -177,7 +206,7 @@ export default function Checkout() {
             {voucherError && <p className="form-error">{voucherError}</p>}
           </div>
           <div className="summary-row"><span>{t("subtotal")}</span><span>{formatVND(subtotal)}</span></div>
-          <div className="summary-row"><span>{t("shipping_fee")}</span><span>{isFreeship ? <s>{formatVND(SHIPPING_FEE)}</s> : formatVND(shippingFee)}</span></div>
+          <div className="summary-row"><span>{t("shipping_fee")}</span><span>{appliedVoucher?.freeShipping ? <s>{formatVND(SHIPPING_FEE)}</s> : formatVND(shippingFee)}</span></div>
           {discount > 0 && <div className="summary-row voucher-discount-row"><span>{t("voucher_discount")}</span><span>-{formatVND(discount)}</span></div>}
           <div className="summary-row total"><span>{t("total")}</span><span>{formatVND(total)}</span></div>
           {orderError && <p className="form-error">{orderError}</p>}

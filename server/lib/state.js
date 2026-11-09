@@ -3,12 +3,13 @@ import { allUsers, publicUser, sanitizeUser } from "./auth.js";
 import { earn, publicMap } from "./points.js";
 import { httpError } from "./http.js";
 import { isoNow } from "./util.js";
+import { ORDER_STATUS, transitionOrder } from "./orders.js";
+import { normalizeRules } from "./vouchers.js";
 import * as R from "./repos.js";
 
 // Kho dữ liệu với PHÂN QUYỀN THEO TỪNG BẢN GHI. Giao diện gửi "thao tác" (upsert/remove); máy chủ kiểm tra
 // quyền từng bản ghi, chuẩn hoá dữ liệu, tự cộng Znit khi đủ điều kiện, rồi ghi vào các bảng quan hệ.
 const GENRES = ["fantasy", "romance", "mystery", "scifi", "slice", "horror"];
-const ORDER_STATUS = ["pending", "processing", "shipped", "delivered", "cancelled"];
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const bool = (v) => !!v;
@@ -42,14 +43,23 @@ const POLICIES = {
     return r;
   }),
   zenith_vouchers: adminOnly((r) => ({
-    ...r, code: str(r.code, 40).toUpperCase(), value: Math.max(0, Math.round(num(r.value))), minOrder: Math.max(0, Math.round(num(r.minOrder))),
+    ...r, code: str(r.code, 40).toUpperCase(), type: ["percent", "fixed", "freeship"].includes(r.type) ? r.type : "fixed",
+    value: Math.max(0, Math.round(num(r.value))), minOrder: Math.max(0, Math.round(num(r.minOrder))),
     maxUses: Math.max(0, Math.floor(num(r.maxUses, 1))), usedCount: Math.max(0, Math.floor(num(r.usedCount))), active: bool(r.active),
     expiresAt: str(r.expiresAt, 10) || null,
+    startAt: r.startAt ? new Date(r.startAt).toISOString() : null,
+    maxDiscount: r.maxDiscount == null || r.maxDiscount === "" ? null : Math.max(0, Math.round(num(r.maxDiscount))),
+    perUserLimit: r.perUserLimit == null || r.perUserLimit === "" ? null : Math.max(1, Math.floor(num(r.perUserLimit, 1))),
+    firstOrderOnly: bool(r.firstOrderOnly), rules: normalizeRules(r.rules),
   })),
   // Đơn hàng chỉ được tạo qua POST /api/orders; admin chỉ đổi được trạng thái
   zenith_orders: {
     create: async () => null,
-    update: async (old, rec, c) => (c.isAdmin && ORDER_STATUS.includes(rec.status) ? { ...old, status: rec.status } : null),
+    // Chuyển trạng thái qua máy trạng thái (có tác dụng phụ: hoàn kho khi huỷ, thu COD khi giao); chuyển sai thứ tự bị bỏ qua
+    update: async (old, rec, c) => {
+      if (!c.isAdmin || !ORDER_STATUS.includes(rec.status)) return null;
+      try { return await transitionOrder(old.id, rec.status); } catch (e) { if (e.status === 409) return null; throw e; }
+    },
     remove: async () => false,
   },
   zenith_reviews: {
@@ -166,8 +176,8 @@ const POLICIES = {
     },
   },
 };
-// Đơn hàng chỉ cập nhật trạng thái
-const REPOS = { ...R.RECORD_REPOS, zenith_orders: { ...R.orders, save: (o) => R.orders.setStatus(o.id, o.status) } };
+// Đơn hàng: transitionOrder đã ghi trạng thái nên save là no-op
+const REPOS = { ...R.RECORD_REPOS, zenith_orders: { ...R.orders, save: async () => {} } };
 
 const VIRTUAL = ["zenith_users", "zenith_story_hot", "zenith_story_reads", "zenith_story_unlocks", "zenith_points_public"];
 export const STATE_KEYS = [...Object.keys(POLICIES), ...VIRTUAL];

@@ -1,93 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { MEDIA_DIR, db, dayOf, touch, tx } from "./db.js";
+import { MEDIA_DIR, db, dayOf, tx } from "./db.js";
 import { httpError } from "./http.js";
-import { HOT_ZNIT_DAILY_CAP, PURCHASE_VND_PER_ZNIT, earn, transfer } from "./points.js";
+import { HOT_ZNIT_DAILY_CAP, earn, transfer } from "./points.js";
 import * as R from "./repos.js";
-import { isoNow, uid } from "./util.js";
+import { isoNow } from "./util.js";
 
 const str = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
-const SHIPPING_FEE = 25000;
 
-// ===== Mã giảm giá =====
-export async function checkVoucher(code, subtotal) {
-  const v = await R.vouchers.byCode(str(String(code || ""), 40));
-  if (!v) return { ok: false, error: "voucher_not_found" };
-  if (!v.active) return { ok: false, error: "voucher_inactive" };
-  if (v.expiresAt && v.expiresAt < dayOf()) return { ok: false, error: "voucher_expired" };
-  if (v.usedCount >= v.maxUses) return { ok: false, error: "voucher_maxed" };
-  if (subtotal < v.minOrder) return { ok: false, error: "voucher_min_order", minOrder: v.minOrder };
-  let discount = 0;
-  if (v.type === "percent") discount = Math.round((subtotal * v.value) / 100);
-  if (v.type === "fixed") discount = Math.min(v.value, subtotal);
-  return { ok: true, discount, type: v.type, code: v.code, id: v.id };
-}
-
-// ===== Đặt hàng: giá, tồn kho, mã giảm giá, Znit thưởng đều do máy chủ tính, trong MỘT giao dịch =====
-export async function createOrder(user, body) {
-  const items = Array.isArray(body.items) ? body.items : [];
-  if (items.length === 0 || items.length > 50) throw httpError(400, "cart_empty");
-  const cu = body.customer || {};
-  const customer = { name: str(cu.name, 80), phone: str(cu.phone, 30), address: str(cu.address, 200), city: str(cu.city, 80) };
-  if (!customer.name || !customer.phone || !customer.address || !customer.city) throw httpError(400, "invalid_input");
-  const paymentMethod = body.paymentMethod === "bank" ? "bank" : "cod";
-
-  const qtyById = new Map();
-  for (const it of items) {
-    const qty = Math.floor(Number(it.qty));
-    if (!(qty >= 1 && qty <= 99)) throw httpError(400, "invalid_input");
-    qtyById.set(String(it.id), (qtyById.get(String(it.id)) || 0) + qty);
-  }
-  const ids = [...qtyById.keys()].sort(); // khoá theo thứ tự cố định để tránh deadlock
-
-  return tx(async () => {
-    const flash = await db.one("SELECT * FROM flash_sales WHERE id = 'current' AND active AND ends_at > now()");
-    const lines = [];
-    for (const id of ids) {
-      const qty = qtyById.get(id);
-      const book = await db.one("SELECT * FROM books WHERE id = $1 FOR UPDATE", [id]); // khoá hàng: hai người mua cùng lúc sẽ xếp hàng
-      if (!book) throw httpError(400, "book_not_found");
-      if (book.stock < qty) throw httpError(409, "out_of_stock");
-      await db.run("UPDATE books SET stock = stock - $2 WHERE id = $1", [id, qty]);
-      let price = book.price;
-      if (flash) {
-        const fi = await db.one("SELECT * FROM flash_sale_items WHERE flash_sale_id = 'current' AND book_id = $1 FOR UPDATE", [id]);
-        if (fi && fi.sold_count + qty <= fi.stock_limit) {
-          price = fi.sale_price;
-          await db.run("UPDATE flash_sale_items SET sold_count = sold_count + $2 WHERE flash_sale_id = 'current' AND book_id = $1", [id, qty]); // hàng đã bị khoá FOR UPDATE ở trên
-        }
-      }
-      lines.push({ id: R.fid(book.id), title: book.title, author: book.author, cover: book.cover, price, qty });
-    }
-    const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
-    let discount = 0, shippingFee = SHIPPING_FEE, voucherCode = null, voucherId = null;
-    if (body.voucherCode) {
-      const v = await checkVoucher(body.voucherCode, subtotal);
-      if (!v.ok) throw httpError(400, v.error);
-      // tăng lượt dùng nguyên tử: chỉ thành công khi còn lượt
-      if (!(await db.run("UPDATE vouchers SET used_count = used_count + 1 WHERE id = $1 AND used_count < max_uses", [v.id]))) throw httpError(400, "voucher_maxed");
-      discount = v.discount; voucherCode = v.code; voucherId = v.id;
-      if (v.type === "freeship") shippingFee = 0;
-    }
-    const total = Math.max(0, subtotal + shippingFee - discount);
-    const order = {
-      id: `ORDER_${crypto.randomBytes(5).toString("hex").toUpperCase()}`, userId: user.id, customer, items: lines,
-      subtotal, shippingFee, discount, voucherCode, total, paymentMethod, status: "pending", createdAt: isoNow(),
-    };
-    await R.orders.insert(order);
-    await db.run(
-      "INSERT INTO payments (id, order_id, user_id, provider, method, amount, status, transaction_id) VALUES ($1,$2,$3,'manual',$4,$5,'PENDING',$6)",
-      [uid("pay"), order.id, user.id, paymentMethod, total, uid("txn")]
-    );
-    if (voucherId) await db.run("INSERT INTO voucher_usages (id, voucher_id, user_id, order_id, discount_amount) VALUES ($1,$2,$3,$4,$5)", [uid("vu"), voucherId, user.id, order.id, discount]);
-    await Promise.all(["zenith_books", "zenith_flash_sale", "zenith_vouchers"].map(touch));
-    // Mua hàng tặng Znit = 1% giá trị hàng (không tính ship), 100₫ = 1 Znit
-    const bonus = Math.floor((Math.max(0, subtotal - discount) * 0.01) / PURCHASE_VND_PER_ZNIT);
-    const got = bonus > 0 && (await earn(user.id, bonus, "purchase", `order:${order.id}`));
-    return { order, bonus: got ? bonus : 0 };
-  });
-}
 // ===== Truyện cộng đồng: độ hot / thưởng đọc / chương VIP =====
 const approvedChapter = async (id) => { const c = await R.chapters.get(id); return c && c.status === "approved" ? c : null; };
 const hasUnlock = async (userId, chapterId) => !!(await db.one("SELECT 1 FROM chapter_unlocks WHERE user_id = $1 AND chapter_id = $2", [userId, chapterId]));

@@ -29,6 +29,12 @@ cp .env.example .env && nano .env               # ADMIN_EMAIL, ADMIN_PASSWORD, A
 set -a; . ./.env; set +a; node server/index.js  # chạy thử: http://IP:3001
 ```
 
+### Thanh toán VNPay
+1. Đăng ký tài khoản merchant VNPay (sandbox để thử, production khi chạy thật) và lấy `TMN_CODE`, `HASH_SECRET`.
+2. Đặt `VNPAY_TMN_CODE`, `VNPAY_HASH_SECRET`, `VNPAY_URL`, `PUBLIC_URL` trong `.env`.
+3. Trong cổng VNPay khai báo **IPN URL** `https://<domain>/api/payments/vnpay/ipn` (phải truy cập được từ internet) và **Return URL** `https://<domain>/payment/result`.
+4. Thử bằng thẻ test của sandbox. Đơn VNPay chỉ được coi là đã thanh toán sau khi máy chủ xác thực chữ ký (IPN hoặc trang trả về). Hoàn tiền: ghi nhận trong trang Đơn hàng, việc trả tiền lại thực hiện ở cổng VNPay/ngân hàng.
+
 ## 4. Chạy nền (systemd) — `/etc/systemd/system/zenith.service`
 ```ini
 [Unit]

@@ -11,6 +11,12 @@ import { applyPut, changesFor, stateFor } from "./lib/state.js";
 import * as points from "./lib/points.js";
 import * as actions from "./lib/actions.js";
 import { seedAll } from "./lib/seed.js";
+import * as checkout from "./lib/checkout.js";
+import { cancelBySystem, cancelOwnOrder, transitionOrder } from "./lib/orders.js";
+import * as payService from "./lib/payments/service.js";
+import { bankInstructions, enabledMethods } from "./lib/payments/providers.js";
+import { handleVnpay, confirmMock } from "./lib/payments/webhooks.js";
+import { AppError } from "./lib/errors.js";
 
 const PORT = Number(process.env.PORT) || 3001;
 const DIST = path.join(import.meta.dirname, "..", "dist");
@@ -66,7 +72,7 @@ async function handle(req, res) {
     return sendJson(res, 200, {
       me: user ? await auth.meView(user) : null,
       state: await stateFor(user),
-      config: { voices: actions.VOICES, ttsConfigured: user?.role === "admin" ? !!(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION) : false },
+      config: { payments: { methods: enabledMethods(), bank: bankInstructions() }, voices: actions.VOICES, ttsConfigured: user?.role === "admin" ? !!(process.env.AZURE_SPEECH_KEY && process.env.AZURE_SPEECH_REGION) : false },
       time: Date.now(),
     });
   }
@@ -79,13 +85,13 @@ async function handle(req, res) {
   }
   if ((g = p.match(/^\/api\/state\/([^/]+)$/)) && m === "PUT") {
     requireUser(user);
-    limit(req, "put", 240, 60000);
+    limit(req, "put", Number(process.env.RATE_PUT_MAX) || 240, 60000);
     return sendJson(res, 200, await applyPut(decodeURIComponent(g[1]), await readJson(req), user));
   }
 
   // ----- tài khoản -----
   if (p === "/api/auth/register" && m === "POST") {
-    limit(req, "register", 10, 3600000);
+    limit(req, "register", Number(process.env.RATE_REGISTER_MAX) || 10, 3600000);
     const row = await auth.register(await readJson(req, 100000));
     await auth.startSession(res, row.id);
     return sendJson(res, 200, await auth.meView(row));
@@ -122,13 +128,16 @@ async function handle(req, res) {
 
   // ----- mua sắm & Znit -----
   if (p === "/api/orders" && m === "POST") {
-    limit(req, "order", 30, 3600000);
-    return sendJson(res, 200, await actions.createOrder(requireUser(user), await readJson(req, 200000)));
+    limit(req, "order", Number(process.env.RATE_ORDER_MAX) || 30, 3600000);
+    const body = await readJson(req, 200000);
+    body.idempotencyKey = body.idempotencyKey ?? req.headers["idempotency-key"];
+    return sendJson(res, 200, await checkout.createOrder(requireUser(user), body, { ip: clientIp(req) }));
   }
   if (p === "/api/vouchers/validate" && m === "POST") {
     requireUser(user);
-    const b = await readJson(req, 10000);
-    return sendJson(res, 200, await actions.checkVoucher(b.code, Number(b.subtotal) || 0));
+    const b = await readJson(req, 20000);
+    try { return sendJson(res, 200, await checkout.previewVoucher(user, b)); }
+    catch (e) { if (e instanceof AppError && e.status < 500) return sendJson(res, 200, { ok: false, error: e.code, ...e.extra }); throw e; }
   }
   if (p === "/api/points/me" && m === "GET") return sendJson(res, 200, await points.meSummary(requireUser(user).id));
   if (p === "/api/points/checkin" && m === "POST") {
@@ -144,6 +153,27 @@ async function handle(req, res) {
   if (p === "/api/points/vouchers/redeem" && m === "POST") {
     const r = await points.redeemVoucher(requireUser(user).id, (await readJson(req, 10000)).id);
     return sendJson(res, r.ok ? 200 : 400, r);
+  }
+
+  // ----- vòng đời đơn hàng & thanh toán -----
+  if ((g = p.match(/^\/api\/orders\/([^/]+)\/cancel$/)) && m === "POST") return sendJson(res, 200, { order: await cancelOwnOrder(requireUser(user), decodeURIComponent(g[1])) });
+  if ((g = p.match(/^\/api\/payments\/([^/]+)\/retry$/)) && m === "POST") return sendJson(res, 200, await payService.retry(requireUser(user), decodeURIComponent(g[1]), { ip: clientIp(req) }));
+  if (p === "/api/payments/vnpay/ipn" && m === "GET") return sendJson(res, 200, (await handleVnpay(Object.fromEntries(url.searchParams))).rsp);
+  if (p === "/api/payments/vnpay/return" && m === "GET") {
+    const r = await handleVnpay(Object.fromEntries(url.searchParams));
+    return sendJson(res, 200, { ok: r.rsp.RspCode === "00" || r.rsp.RspCode === "02", status: r.status || null, orderId: r.orderId || null, code: r.rsp.RspCode });
+  }
+  if (p === "/api/payments/mock/confirm" && m === "POST") return sendJson(res, 200, await confirmMock(requireUser(user), await readJson(req, 10000)));
+  if ((g = p.match(/^\/api\/admin\/orders\/([^/]+)\/status$/)) && m === "POST") {
+    requireAdmin(user);
+    return sendJson(res, 200, { order: await transitionOrder(decodeURIComponent(g[1]), String((await readJson(req, 10000)).status)) });
+  }
+  if ((g = p.match(/^\/api\/admin\/payments\/([^/]+)\/(mark-paid|refund)$/)) && m === "POST") {
+    requireAdmin(user);
+    const id = decodeURIComponent(g[1]);
+    if (g[2] === "mark-paid") return sendJson(res, 200, await payService.markPaidManual(user, id));
+    const b = await readJson(req, 10000);
+    return sendJson(res, 200, await payService.refund(user, id, b.amount, b.reason));
   }
 
   // ----- truyện cộng đồng & sách nói -----
@@ -180,12 +210,16 @@ const server = http.createServer(async (req, res) => {
   try { await handle(req, res); } catch (e) {
     const status = e.status || 500;
     if (status === 500) console.error(e);
-    if (!res.headersSent) sendJson(res, status, { error: status === 500 ? "server_error" : e.message });
+    if (!res.headersSent) sendJson(res, status, status === 500 ? { error: "server_error" } : { error: e.message, ...(e.extra || {}) });
     else res.end();
   }
 });
 await migrate(); // áp dụng migration chưa chạy
 await seedAll();
+// Thanh toán online quá hạn → huỷ, hoàn kho (chạy khi khởi động và mỗi 2 phút)
+const expireJob = () => payService.expireStale(cancelBySystem).catch((e) => console.error("Dọn thanh toán quá hạn lỗi:", e.message));
+await expireJob();
+setInterval(expireJob, 120000).unref();
 setInterval(() => auth.purgeSessions().catch((e) => console.error("Dọn phiên lỗi:", e.message)), 3600000).unref();
 server.listen(PORT, () => {
   console.log(`Zenith Books chạy tại http://localhost:${PORT} (${PROD ? "production" : "development"})`);

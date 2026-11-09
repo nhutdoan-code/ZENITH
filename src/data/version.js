@@ -1,9 +1,20 @@
 // Theo dõi phiên bản của Zenith Books qua từng đợt cập nhật.
 // Mỗi khi hoàn thành một đợt tính năng mới, tăng version và thêm ghi chú vào CHANGELOG.
 
-export const APP_VERSION = "2.1.0";
+export const APP_VERSION = "2.2.0";
 
 export const CHANGELOG = [
+  {
+    version: "2.2.0",
+    date: "2026-09-02",
+    notes: [
+      "Tách trạng thái Đơn hàng (chờ → xác nhận → xử lý → giao → đã giao | huỷ) khỏi trạng thái Thanh toán (chờ, đã thanh toán, thất bại, huỷ, hoàn tiền một phần/toàn bộ), mỗi bên có vòng đời và máy trạng thái riêng",
+      "Thanh toán qua nhà cung cấp: COD, chuyển khoản (admin xác nhận), VNPay (kiểm tra chữ ký, IPN idempotent) và cổng giả lập chỉ cho phát triển; không bao giờ tin trạng thái thanh toán do trình duyệt gửi",
+      "Checkout idempotent: bấm đúp/thử lại không tạo thêm đơn hay trừ kho hai lần; thanh toán online quá 30 phút tự huỷ và hoàn kho; có thanh toán lại, huỷ đơn, hoàn tiền",
+      "Voucher nâng cao: bắt đầu/hết hạn, giảm tối đa, giới hạn theo người dùng, đơn đầu tiên, theo sản phẩm/danh mục, theo phương thức thanh toán; lịch sử VoucherUsage; hoàn lượt dùng khi huỷ đơn",
+      "Znit mua hàng chỉ cộng khi đã thanh toán (COD: khi giao thành công); doanh thu dashboard tính theo tiền đã thu, trừ hoàn tiền",
+    ],
+  },
   {
     version: "2.1.0",
     date: "2026-09-01",

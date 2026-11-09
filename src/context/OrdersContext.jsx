@@ -1,8 +1,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { api, loadLS, refreshKeys, saveLS } from "../utils/storage";
 
-// Đơn hàng do máy chủ tạo (giá, tồn kho, mã giảm giá, Znit thưởng được tính ở server).
+// Đơn hàng & thanh toán do máy chủ quản lý: giá, tồn kho, voucher, trạng thái thanh toán đều tính/xác nhận ở server.
 const OrdersContext = createContext(null);
+const ok = (data = {}) => ({ ok: true, ...data });
+const fail = (e) => ({ ok: false, error: e.code || "server_error" });
 
 export function OrdersProvider({ children }) {
   const [orders, setOrders] = useState(() => loadLS("zenith_orders", []));
@@ -13,17 +15,29 @@ export function OrdersProvider({ children }) {
     return () => window.removeEventListener("zenith-sync", onSync);
   }, []);
 
-  // payload: { items:[{id,qty}], customer, paymentMethod, voucherCode } → { ok, order, bonus } | { ok:false, error }
-  const createOrder = async (payload) => {
-    try {
-      const data = await api("/orders", { method: "POST", body: payload });
-      await refreshKeys(["zenith_orders", "zenith_books", "zenith_flash_sale", "zenith_vouchers"]).catch(() => {});
-      window.dispatchEvent(new CustomEvent("zenith-awards", { detail: [] }));
-      return { ok: true, ...data };
-    } catch (e) { return { ok: false, error: e.code }; }
+  const refresh = async (extra = []) => {
+    await refreshKeys(["zenith_orders", "zenith_books", "zenith_flash_sale", "zenith_vouchers", ...extra]).catch(() => {});
+    window.dispatchEvent(new CustomEvent("zenith-awards", { detail: [] })); // làm mới số dư Znit
   };
-  const updateStatus = (id, status) => setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+  const call = async (path, body) => {
+    try { const data = await api(path, { method: "POST", body: body || {} }); await refresh(); return ok(data); } catch (e) { return fail(e); }
+  };
+
+  // payload: { items:[{id,qty}], customer, paymentMethod, voucherCode, idempotencyKey }
+  // → { ok, order, bonus, redirectUrl?, instructions?, replay } | { ok:false, error }
+  const createOrder = (payload) => call("/orders", payload);
+  const cancelOrder = (id) => call(`/orders/${encodeURIComponent(id)}/cancel`);
+  const retryPayment = (paymentId) => call(`/payments/${encodeURIComponent(paymentId)}/retry`);
+  // Admin
+  const updateStatus = (id, status) => call(`/admin/orders/${encodeURIComponent(id)}/status`, { status });
+  const markPaid = (paymentId) => call(`/admin/payments/${encodeURIComponent(paymentId)}/mark-paid`);
+  const refundPayment = (paymentId, amount, reason) => call(`/admin/payments/${encodeURIComponent(paymentId)}/refund`, { amount, reason });
+
   const ordersForUser = (userId) => orders.filter((o) => o.userId === userId);
-  return <OrdersContext.Provider value={{ orders, createOrder, updateStatus, ordersForUser }}>{children}</OrdersContext.Provider>;
+  return (
+    <OrdersContext.Provider value={{ orders, createOrder, cancelOrder, retryPayment, updateStatus, markPaid, refundPayment, ordersForUser }}>
+      {children}
+    </OrdersContext.Provider>
+  );
 }
 export function useOrders() { return useContext(OrdersContext); }

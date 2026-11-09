@@ -39,6 +39,8 @@ import BookDetail from "./pages/BookDetail";
 import BookReader from "./pages/BookReader";
 import Cart from "./pages/Cart";
 import Checkout from "./pages/Checkout";
+import PaymentResult from "./pages/PaymentResult";
+import PaymentMock from "./pages/PaymentMock";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Account from "./pages/Account";
@@ -82,6 +84,8 @@ function Shell() {
           <Route path="/book/:id/read" element={<BookReader />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
+          <Route path="/payment/result" element={<PaymentResult />} />
+          <Route path="/payment/mock" element={<PaymentMock />} />
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
           <Route

@@ -3,8 +3,10 @@ import { useVouchers } from "../../context/VouchersContext";
 import { useLang } from "../../context/LangContext";
 import { useToast } from "../../context/ToastContext";
 import { formatVND } from "../../utils/helpers";
+import { getBoot } from "../../utils/storage";
 
-const EMPTY = { code: "", type: "percent", value: 10, minOrder: 0, maxUses: 100, expiresAt: "", active: true };
+const EMPTY = { code: "", type: "percent", value: 10, minOrder: 0, maxUses: 100, expiresAt: "", active: true, startAt: "", maxDiscount: "", perUserLimit: "", firstOrderOnly: false, rules: {} };
+const splitList = (s) => String(s || "").split(",").map((x) => x.trim()).filter(Boolean);
 
 export default function ManageVouchers() {
   const { vouchers, addVoucher, updateVoucher, deleteVoucher } = useVouchers();
@@ -108,7 +110,17 @@ export default function ManageVouchers() {
 
 function VoucherFormModal({ voucher, onSave, onClose }) {
   const { t } = useLang();
-  const [form, setForm] = useState(voucher);
+  const methods = getBoot().config.payments?.methods || ["cod", "bank"];
+  // Trường quy tắc nâng cao: danh mục/sản phẩm nhập dạng danh sách cách nhau bằng dấu phẩy
+  const [form, setForm] = useState({
+    ...voucher,
+    startAt: voucher.startAt ? new Date(voucher.startAt).toISOString().slice(0, 16) : "",
+    maxDiscount: voucher.maxDiscount ?? "", perUserLimit: voucher.perUserLimit ?? "", firstOrderOnly: !!voucher.firstOrderOnly,
+    categoriesText: (voucher.rules?.applicableCategories || []).join(", "),
+    productsText: (voucher.rules?.applicableProducts || []).join(", "),
+    methodList: voucher.rules?.allowedPaymentMethods || [],
+  });
+  const toggleMethod = (m) => setForm((f) => ({ ...f, methodList: f.methodList.includes(m) ? f.methodList.filter((x) => x !== m) : [...f.methodList, m] }));
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -117,11 +129,16 @@ function VoucherFormModal({ voucher, onSave, onClose }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    const { categoriesText, productsText, methodList, ...rest } = form;
     onSave({
-      ...form,
+      ...rest,
       value: Number(form.value) || 0,
       minOrder: Number(form.minOrder) || 0,
       maxUses: Number(form.maxUses) || 0,
+      startAt: form.startAt ? new Date(form.startAt).toISOString() : null,
+      maxDiscount: form.maxDiscount === "" ? null : Number(form.maxDiscount),
+      perUserLimit: form.perUserLimit === "" ? null : Number(form.perUserLimit),
+      rules: { applicableCategories: splitList(categoriesText), applicableProducts: splitList(productsText), allowedPaymentMethods: methodList },
     });
   };
 
@@ -169,10 +186,50 @@ function VoucherFormModal({ voucher, onSave, onClose }) {
               <input type="number" name="maxUses" value={form.maxUses} onChange={handleChange} min={1} />
             </div>
           </div>
-          <div className="form-field">
-            <label>{t("admin_voucher_expires")}</label>
-            <input type="date" name="expiresAt" value={form.expiresAt} onChange={handleChange} />
+          <div className="form-row">
+            <div className="form-field">
+              <label>{t("vo_start_at")}</label>
+              <input type="datetime-local" name="startAt" value={form.startAt} onChange={handleChange} />
+            </div>
+            <div className="form-field">
+              <label>{t("admin_voucher_expires")}</label>
+              <input type="date" name="expiresAt" value={form.expiresAt} onChange={handleChange} />
+            </div>
           </div>
+          <div className="form-row">
+            {form.type === "percent" && (
+              <div className="form-field">
+                <label>{t("vo_max_discount")}</label>
+                <input type="number" name="maxDiscount" value={form.maxDiscount} onChange={handleChange} min={0} />
+              </div>
+            )}
+            <div className="form-field">
+              <label>{t("vo_per_user")}</label>
+              <input type="number" name="perUserLimit" value={form.perUserLimit} onChange={handleChange} min={1} />
+            </div>
+          </div>
+          <div className="form-field">
+            <label>{t("vo_categories")}</label>
+            <input name="categoriesText" value={form.categoriesText} onChange={handleChange} placeholder="Fantasy, Classic" />
+          </div>
+          <div className="form-field">
+            <label>{t("vo_products")}</label>
+            <input name="productsText" value={form.productsText} onChange={handleChange} placeholder="1, 15, book_abc" />
+          </div>
+          <div className="form-field">
+            <label>{t("vo_methods")}</label>
+            <div className="genre-picker">
+              {methods.map((m) => (
+                <button type="button" key={m} className={`genre-chip pick ${form.methodList.includes(m) ? "on" : ""}`} onClick={() => toggleMethod(m)}>
+                  {t({ cod: "cod", bank: "bank_transfer", vnpay: "pay_vnpay", mock: "pay_mock" }[m])}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="checkbox-row">
+            <input type="checkbox" name="firstOrderOnly" checked={form.firstOrderOnly} onChange={handleChange} />
+            {t("vo_first_order")}
+          </label>
           <label className="checkbox-row">
             <input type="checkbox" name="active" checked={form.active} onChange={handleChange} />
             {t("admin_voucher_active")}

@@ -21,6 +21,7 @@ function simple({ key, table, cols, order, immutable = [], idCol = "id" }) {
     const v = o[prop];
     if (kind === "ts") return v ? new Date(v) : null;
     if (kind === "fid") return v == null ? null : String(v);
+    if (kind === "json") return JSON.stringify(v ?? {});
     return v === undefined ? null : v;
   });
   const updates = names.filter((n) => n !== idCol && !immutable.includes(n)).map((n) => `${n} = EXCLUDED.${n}`).join(", ");
@@ -82,7 +83,7 @@ export const mails = simple({ key: "zenith_mails", table: "mails", order: "creat
 ] });
 const voucherBase = simple({ key: "zenith_vouchers", table: "vouchers", order: "code", cols: [
   ["id", "id"], ["code", "code"], ["type", "type"], ["value", "value"], ["minOrder", "min_order"], ["maxUses", "max_uses"], ["usedCount", "used_count"],
-  ["startAt", "start_at", "ts"], ["expiresAt", "expires_at"], ["active", "active"], ["maxDiscount", "max_discount"], ["perUserLimit", "per_user_limit"], ["firstOrderOnly", "first_order_only"],
+  ["startAt", "start_at", "ts"], ["expiresAt", "expires_at"], ["active", "active"], ["maxDiscount", "max_discount"], ["perUserLimit", "per_user_limit"], ["firstOrderOnly", "first_order_only"], ["rules", "rules", "json"],
 ] });
 export const vouchers = {
   ...voucherBase,
@@ -90,7 +91,7 @@ export const vouchers = {
   all: async () => (await voucherBase.all()).map((v) => ({ ...v, expiresAt: v.expiresAt || "" })),
   get: async (id) => { const v = await voucherBase.get(id); return v && { ...v, expiresAt: v.expiresAt || "" }; },
   // bản ghi cũ chưa có các trường quy tắc mới → dùng mặc định an toàn
-  save: (v) => voucherBase.save({ firstOrderOnly: false, maxDiscount: null, perUserLimit: null, startAt: null, ...v, expiresAt: v.expiresAt || null }),
+  save: (v) => voucherBase.save({ firstOrderOnly: false, maxDiscount: null, perUserLimit: null, startAt: null, rules: {}, ...v, expiresAt: v.expiresAt || null }),
   byCode: async (code) => { const r = await db.one("SELECT * FROM vouchers WHERE upper(code) = upper($1)", [String(code)]); return r ? { ...voucherBase.out(r), expiresAt: r.expires_at || "" } : null; },
 };
 export const stories = simple({ key: "zenith_stories", table: "stories", order: "created_at DESC", immutable: ["created_at"], cols: [
@@ -109,18 +110,26 @@ export const storyLikes = pairs({ key: "zenith_story_likes", table: "story_likes
 export const storyFollows = pairs({ key: "zenith_story_follows", table: "story_follows", a: "user_id", b: "author_id", aProp: "userId", bProp: "authorId" });
 export const audioLikes = pairs({ key: "zenith_audio_likes", table: "audio_likes", a: "user_id", b: "book_id", aProp: "userId", bProp: "bookId" });
 
-// ===== Đơn hàng (kèm dòng hàng) =====
-const orderOut = (r, items) => ({
+// ===== Đơn hàng (kèm dòng hàng và thanh toán mới nhất) =====
+export const paymentOut = (p) => p && ({
+  id: p.id, status: p.status, method: p.method, provider: p.provider, amount: p.amount, currency: p.currency,
+  paidAt: iso(p.paid_at), refundedAmount: p.refunded_amount, expiresAt: iso(p.expires_at), createdAt: iso(p.created_at),
+});
+const orderOut = (r, items, payment) => ({
   id: r.id, userId: r.user_id, customer: { name: r.customer_name, phone: r.customer_phone, address: r.customer_address, city: r.customer_city },
   items, subtotal: r.subtotal, shippingFee: r.shipping_fee, discount: r.discount, voucherCode: r.voucher_code, total: r.total,
-  paymentMethod: r.payment_method, status: r.status, createdAt: iso(r.created_at),
+  paymentMethod: r.payment_method, status: r.status, createdAt: iso(r.created_at), cancelledAt: iso(r.cancelled_at),
+  payment: paymentOut(payment) || null, paymentStatus: payment?.status || null,
 });
 async function withItems(rows) {
   if (!rows.length) return [];
-  const items = await db.q("SELECT * FROM order_items WHERE order_id = ANY($1) ORDER BY order_id, line_no", [rows.map((r) => r.id)]);
+  const ids = rows.map((r) => r.id);
+  const items = await db.q("SELECT * FROM order_items WHERE order_id = ANY($1) ORDER BY order_id, line_no", [ids]);
+  const pays = await db.q("SELECT DISTINCT ON (order_id) * FROM payments WHERE order_id = ANY($1) ORDER BY order_id, created_at DESC, id DESC", [ids]);
   const by = {};
   items.forEach((i) => (by[i.order_id] ||= []).push({ id: fid(i.book_id), title: i.title, author: i.author, cover: i.cover, price: i.price, qty: i.qty }));
-  return rows.map((r) => orderOut(r, by[r.id] || []));
+  const payBy = Object.fromEntries(pays.map((p) => [p.order_id, p]));
+  return rows.map((r) => orderOut(r, by[r.id] || [], payBy[r.id]));
 }
 export const orders = {
   key: "zenith_orders",
@@ -128,17 +137,18 @@ export const orders = {
     ? await db.q("SELECT * FROM orders WHERE user_id = $1 ORDER BY created_at DESC", [userId])
     : await db.q("SELECT * FROM orders ORDER BY created_at DESC")),
   get: async (id) => (await withItems(await db.q("SELECT * FROM orders WHERE id = $1", [id])))[0] || null,
-  async insert(o) {
+  byIdempotencyKey: async (userId, key) => (await withItems(await db.q("SELECT * FROM orders WHERE user_id = $1 AND idempotency_key = $2", [userId, key])))[0] || null,
+  async insert(o, idempotencyKey = null) {
     await db.run(
-      `INSERT INTO orders (id, user_id, customer_name, customer_phone, customer_address, customer_city, subtotal, shipping_fee, discount, voucher_code, total, payment_method, status, created_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-      [o.id, o.userId, o.customer.name, o.customer.phone, o.customer.address, o.customer.city, o.subtotal, o.shippingFee, o.discount, o.voucherCode, o.total, o.paymentMethod, o.status, new Date(o.createdAt)]
+      `INSERT INTO orders (id, user_id, customer_name, customer_phone, customer_address, customer_city, subtotal, shipping_fee, discount, voucher_code, total, payment_method, status, created_at, idempotency_key)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+      [o.id, o.userId, o.customer.name, o.customer.phone, o.customer.address, o.customer.city, o.subtotal, o.shippingFee, o.discount, o.voucherCode, o.total, o.paymentMethod, o.status, new Date(o.createdAt), idempotencyKey]
     );
     let n = 0;
-    for (const i of o.items) await db.run("INSERT INTO order_items (order_id, line_no, book_id, title, author, cover, price, qty) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [o.id, n++, String(i.id), i.title, i.author || "", i.cover || "", i.price, i.qty]);
+    for (const i of o.items) await db.run("INSERT INTO order_items (order_id, line_no, book_id, title, author, cover, price, qty, flash) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [o.id, n++, String(i.id), i.title, i.author || "", i.cover || "", i.price, i.qty, !!i.flash]);
     await touch("zenith_orders");
   },
-  async setStatus(id, status) { await db.run("UPDATE orders SET status = $2 WHERE id = $1", [id, status]); await touch("zenith_orders"); },
+  async setStatus(id, status) { await db.run("UPDATE orders SET status = $2, cancelled_at = CASE WHEN $2 = 'cancelled' THEN COALESCE(cancelled_at, now()) ELSE cancelled_at END WHERE id = $1", [id, status]); await touch("zenith_orders"); },
 };
 
 // ===== Flash sale (một đợt hiện hành) =====

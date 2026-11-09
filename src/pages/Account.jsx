@@ -294,9 +294,11 @@ function AddressesTab() {
 
 function OrdersTab() {
   const { currentUser } = useAuth();
-  const { ordersForUser } = useOrders();
+  const { ordersForUser, cancelOrder, retryPayment } = useOrders();
+  const { showToast } = useToast();
   const { hasReviewed } = useReviews();
-  const { t, lang } = useLang();
+  const { t, te, lang } = useLang();
+  const act = async (fn) => { const r = await fn(); if (!r.ok) showToast(te(r.error)); else if (r.redirectUrl) window.location.assign(r.redirectUrl); };
   const [reviewTarget, setReviewTarget] = useState(null);
 
   const orders = ordersForUser(currentUser.id);
@@ -343,6 +345,15 @@ function OrdersTab() {
               </li>
             ))}
           </ul>
+          <div className="order-pay-row">
+            {o.payment && <span className={`pay-badge pay-${o.payment.status}`}>{t(`pay_status_${o.payment.status}`)}</span>}
+            {["pending", "confirmed"].includes(o.status) && o.payment && !["PAID", "PARTIALLY_REFUNDED", "REFUNDED"].includes(o.payment.status) && (
+              <button className="btn btn-ghost btn-sm" onClick={() => window.confirm(t("order_cancel_confirm")) && act(() => cancelOrder(o.id))}>{t("order_cancel")}</button>
+            )}
+            {o.status === "pending" && ["vnpay", "mock"].includes(o.paymentMethod) && ["PENDING", "FAILED"].includes(o.payment?.status) && (
+              <button className="btn btn-primary btn-sm" onClick={() => act(() => retryPayment(o.payment.id))}>{t("pay_retry")}</button>
+            )}
+          </div>
           <div className="order-card-total">
             {t("total")}: <strong>{formatVND(o.total)}</strong>
           </div>

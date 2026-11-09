@@ -20,10 +20,14 @@ import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../context/LangContext";
 import { formatVND } from "../../utils/helpers";
 
+// Doanh thu chỉ tính đơn đã THU TIỀN (COD: khi giao thành công), trừ phần đã hoàn
+const isRevenue = (o) => !!o.payment && ["PAID", "PARTIALLY_REFUNDED"].includes(o.payment.status);
+const netRevenue = (o) => o.total - (o.payment?.refundedAmount || 0);
 const STATUS_COLORS = {
   pending: "#d97706",
   processing: "#3b82f6",
-  shipped: "#8b5cf6",
+  confirmed: "#38bdf8",
+  shipping: "#8b5cf6",
   delivered: "#3ba55d",
   cancelled: "#e5484d",
 };
@@ -36,8 +40,8 @@ export default function Dashboard() {
 
   const totalStock = books.reduce((s, b) => s + b.stock, 0);
   const revenue = orders
-    .filter((o) => o.status !== "cancelled")
-    .reduce((s, o) => s + o.total, 0);
+    .filter(isRevenue)
+    .reduce((s, o) => s + netRevenue(o), 0);
   const lowStock = books.filter((b) => b.stock > 0 && b.stock <= 15).sort((a, b) => a.stock - b.stock);
 
   // ----- Dữ liệu doanh thu 14 ngày gần nhất -----
@@ -54,13 +58,13 @@ export default function Dashboard() {
         .filter((o) => {
           const od = new Date(o.createdAt);
           return (
-            o.status !== "cancelled" &&
+            isRevenue(o) &&
             od.getFullYear() === d.getFullYear() &&
             od.getMonth() === d.getMonth() &&
             od.getDate() === d.getDate()
           );
         })
-        .reduce((s, o) => s + o.total, 0);
+        .reduce((s, o) => s + netRevenue(o), 0);
       return {
         label: d.toLocaleDateString(lang === "vi" ? "vi-VN" : "en-US", { day: "2-digit", month: "2-digit" }),
         revenue: dayTotal,
